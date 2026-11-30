@@ -3989,7 +3989,8 @@ td {
   position: sticky;
   top: 12px;
   max-height: calc(100vh - 24px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .error-nav {
@@ -4000,13 +4001,13 @@ td {
 
 .error-nav-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
 }
 
 .error-nav-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   width: 100%;
   min-width: 0;
@@ -4048,13 +4049,14 @@ td {
 .nav-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .nav-dot {
   flex: none;
+  margin-top: 0.38em;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -5427,4 +5429,53 @@ body.modal-open {
 
 .organize-info .muted-note {
   font-weight: 400;
+}
+
+/* ---------- Flashcards: repetição por data e lacunas ---------- */
+
+.flashcard-grades .button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.15;
+}
+
+.flashcard-grades .button small {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.cloze-blank {
+  display: inline-block;
+  min-width: 3.5em;
+  padding: 0 0.5em;
+  border-bottom: 2px solid var(--teal);
+  border-radius: 4px;
+  background: var(--panel-soft);
+  color: var(--teal);
+  font-weight: 700;
+  text-align: center;
+}
+
+.cloze-answer {
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: rgba(15, 118, 110, 0.18);
+  color: inherit;
+  font-weight: 700;
+}
+
+#flashcardClozeText {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
 }

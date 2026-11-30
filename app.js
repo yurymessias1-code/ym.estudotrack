@@ -1340,7 +1340,20 @@ function normalizeFlashcard(card = {}) {
     wrong: Number(card.wrong || 0),
     lastReviewed: card.lastReviewed || "",
     updatedAt: card.updatedAt || "",
+    type: card.type === "cloze" ? "cloze" : "basic",
+    clozeGroup: typeof card.clozeGroup === "string" ? card.clozeGroup : "",
+    srs: card.srs ? 1 : 0,
+    intervalDays: Math.max(0, Math.round(Number(card.intervalDays) || 0)),
+    ease: Number(card.ease) || 0,
+    lapses: Math.max(0, Math.round(Number(card.lapses) || 0)),
+    reviewedAt: Number(card.reviewedAt) || 0,
   };
+}
+
+/** Cartão da regra antiga (por contagem de cartões): converte uma única vez para datas, a partir de hoje. */
+function srsApplyLegacy(card, counter) {
+  if (card.srs) return card;
+  return Object.assign(card, srsMigrateLegacy(card, counter, todayISO()));
 }
 
 function normalizeCaseItem(item = {}) {
@@ -1464,7 +1477,7 @@ function normalizeState(candidate, fallbackProfileId = "") {
     topics: Array.isArray(candidate.topics) ? candidate.topics : empty.topics,
     questionLogs: Array.isArray(candidate.questionLogs) ? candidate.questionLogs : empty.questionLogs,
     studyLogs: Array.isArray(candidate.studyLogs) ? candidate.studyLogs : empty.studyLogs,
-    flashcards: Array.isArray(candidate.flashcards) ? candidate.flashcards.map(normalizeFlashcard) : empty.flashcards,
+    flashcards: Array.isArray(candidate.flashcards) ? candidate.flashcards.map((item) => srsApplyLegacy(normalizeFlashcard(item), Number(candidate.flashcardSettings?.reviewCounter || 0))) : empty.flashcards,
     sources: Array.isArray(candidate.sources) ? candidate.sources.map(normalizeSource) : empty.sources,
     notes: Array.isArray(candidate.notes) ? candidate.notes : empty.notes,
     categories: Array.isArray(candidate.categories) ? candidate.categories.map(normalizeCategoryName).filter(Boolean) : empty.categories,
@@ -1496,14 +1509,7 @@ function normalizeState(candidate, fallbackProfileId = "") {
       cycles: Number(candidate.settings?.cycles) || 4,
       tickLofiEnabled: candidate.settings?.tickLofiEnabled !== false,
     },
-    flashcardSettings: {
-      reviewCounter: Number(candidate.flashcardSettings?.reviewCounter || 0),
-      intervals: {
-        hard: Number(candidate.flashcardSettings?.intervals?.hard) || 4,
-        medium: Number(candidate.flashcardSettings?.intervals?.medium) || 8,
-        easy: Number(candidate.flashcardSettings?.intervals?.easy) || 12,
-      },
-    },
+    flashcardSettings: srsNormalizeSettings(candidate.flashcardSettings),
       ui: {
         view: candidate.ui?.view || "dashboard",
         theme: candidate.ui?.theme === "dark" ? "dark" : "light",
@@ -1580,10 +1586,7 @@ function createEmptyState(profile = {}) {
     media: { url: "" },
     account: { name: "", email: "" },
     settings: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 30, longBreakEveryMinutes: 120, cycles: 4, tickLofiEnabled: true },
-    flashcardSettings: {
-      reviewCounter: 0,
-      intervals: { hard: 4, medium: 8, easy: 12 },
-    },
+    flashcardSettings: { reviewCounter: 0, srsVersion: 1, intervals: { hard: 1, medium: 2, easy: 3 } },
       ui: {
         view: "hoje",
         theme: "light",
@@ -5068,10 +5071,10 @@ function renderFlashcards() {
   updateFlashcardFormMode();
   const scopedCards = getScopedFlashcards();
   const dueCards = getDueFlashcards();
-  const flashcardCounter = Number(state.flashcardSettings.reviewCounter || 0);
-  const dueToday = scopedCards.filter((card) => flashcardIsDue(card, flashcardCounter)).length;
-  const overdueCards = scopedCards.filter((card) => Number(card.nextDueReviewNumber || 0) < flashcardCounter).length;
-  const hardDueCards = scopedCards.filter((card) => card.difficulty === "hard" && flashcardIsDue(card, flashcardCounter)).length;
+  const today = todayISO();
+  const dueToday = scopedCards.filter((card) => flashcardIsDue(card)).length;
+  const overdueCards = scopedCards.filter((card) => srsIsOverdue(card, today)).length;
+  const hardDueCards = scopedCards.filter((card) => card.difficulty === "hard" && flashcardIsDue(card)).length;
   $("#flashcardDueCount").textContent = `${dueCards.length} pendentes`;
   const summary = $("#flashcardReviewSummary");
   if (summary) {
@@ -5099,8 +5102,10 @@ function renderFlashcards() {
 function flashcardRuleSort(a, b) {
   const priorityWeight = { Alta: 3, Média: 2, Baixa: 1 };
   const difficultyWeight = { hard: 3, medium: 2, easy: 1 };
+  // Data de revisão primeiro; quem acabou de ser visto (ex.: errei) fica para depois dos ainda não vistos.
   return (
-    Number(a.nextDueReviewNumber || 0) - Number(b.nextDueReviewNumber || 0) ||
+    String(a.dueDate || "").localeCompare(String(b.dueDate || "")) ||
+    Number(a.reviewedAt || 0) - Number(b.reviewedAt || 0) ||
     (difficultyWeight[b.difficulty] || 0) - (difficultyWeight[a.difficulty] || 0) ||
     (priorityWeight[b.priority] || 0) - (priorityWeight[a.priority] || 0) ||
     String(a.createdAt || "").localeCompare(String(b.createdAt || ""))
@@ -5133,15 +5138,14 @@ function getScopedFlashcards() {
   return state.flashcards.filter(flashcardMatchesReviewScope);
 }
 
-function flashcardIsDue(card, counter = Number(state.flashcardSettings.reviewCounter || 0)) {
-  return Number(card.nextDueReviewNumber || 0) <= counter;
+function flashcardIsDue(card) {
+  return srsIsDue(card, todayISO());
 }
 
 function flashcardMatchesQueue(card, queue = state.ui.flashcardReviewQueue || "today") {
-  const counter = Number(state.flashcardSettings.reviewCounter || 0);
-  if (queue === "overdue") return Number(card.nextDueReviewNumber || 0) < counter;
-  if (queue === "hard") return card.difficulty === "hard" && flashcardIsDue(card, counter);
-  return flashcardIsDue(card, counter);
+  if (queue === "overdue") return srsIsOverdue(card, todayISO());
+  if (queue === "hard") return card.difficulty === "hard" && flashcardIsDue(card);
+  return flashcardIsDue(card);
 }
 
 function getFlashcardQueueLabel(queue = state.ui.flashcardReviewQueue || "today") {
@@ -5203,11 +5207,37 @@ function updateFlashcardFormMode() {
   if ($("#flashcardModalTitle")) $("#flashcardModalTitle").textContent = editing ? "Editar flashcard" : "Cadastrar flashcard";
 }
 
+/** Texto do cartão com lacuna de volta para o campo de edição (mantém as quebras de parágrafo). */
+function clozeHtmlToText(html) {
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = String(html || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n\n");
+  return wrapper.textContent.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function updateClozeCount() {
+  const label = $("#flashcardClozeCount");
+  if (!label) return;
+  const total = clozeCount($("#flashcardClozeText").value);
+  label.textContent = total ? `${total} ${total === 1 ? "lacuna = 1 cartão" : `lacunas = ${total} cartões`}` : "Nenhuma lacuna ainda";
+}
+
+function syncFlashcardTypeUI() {
+  const cloze = $("#flashcardType")?.value === "cloze";
+  $("#flashcardFrontField")?.classList.toggle("hidden", cloze);
+  $("#flashcardClozeField")?.classList.toggle("hidden", !cloze);
+  if ($("#flashcardBackTitle")) $("#flashcardBackTitle").textContent = cloze ? "Comentário (opcional)" : "Verso";
+  updateClozeCount();
+}
+
 function resetFlashcardForm() {
   $("#flashcardForm").reset();
   $("#flashcardFrontEditor").innerHTML = "";
   $("#flashcardBackEditor").innerHTML = "";
+  $("#flashcardClozeText").value = "";
   state.ui.activeFlashcardEditId = "";
+  syncFlashcardTypeUI();
   updateFlashcardFormMode();
 }
 
@@ -5216,63 +5246,91 @@ function fillFlashcardForm(card) {
   $("#flashcardSubject").value = getEntrySubjectId(card);
   syncScopedTopicSelect("#flashcardSubject", "#flashcardTopic");
   $("#flashcardTopic").value = card.topicId || "";
-  $("#flashcardFrontEditor").innerHTML = renderRichText(card.front || "");
+  $("#flashcardType").value = card.type === "cloze" ? "cloze" : "basic";
+  $("#flashcardFrontEditor").innerHTML = card.type === "cloze" ? "" : renderRichText(card.front || "");
+  $("#flashcardClozeText").value = card.type === "cloze" ? clozeHtmlToText(renderRichText(card.front || "")) : "";
   $("#flashcardBackEditor").innerHTML = renderRichText(card.back || "");
   $("#flashcardPriority").value = card.priority || "Média";
   $("#flashcardDifficulty").value = card.difficulty || "medium";
+  syncFlashcardTypeUI();
   updateFlashcardFormMode();
 }
 
-function getDifficultyInterval(value) {
-  return Number(state.flashcardSettings.intervals?.[value] || state.flashcardSettings.intervals?.medium || 8);
+/** Texto simples da frente (lacuna aparece como [...]). */
+function flashcardFrontPlain(card) {
+  const plain = richTextToPlain(card.front);
+  return card.type === "cloze" ? clozePlain(plain) : plain;
+}
+
+function flashcardDueTag(card) {
+  return flashcardIsDue(card) ? "Pendente" : `Volta ${srsDueLabel(card, todayISO())}`;
+}
+
+function flashcardMetricsHTML(card) {
+  const interval = Number(card.intervalDays || 0);
+  return `
+      <span>${Number(card.reviews || 0)} revisões</span>
+      <span>${Number(card.correct || 0)} acertos</span>
+      <span>${Number(card.wrong || 0)} erros</span>
+      <span>${interval ? `Intervalo: ${srsIntervalLabel(interval)}` : "Cartão novo ou recém-errado"}</span>
+      ${Number(card.lapses || 0) ? `<span>Esquecido ${Number(card.lapses)}×</span>` : ""}`;
 }
 
 function renderFlashcardReview(card, dueCount, scopeCount = 0) {
   if (!card) {
     $("#flashcardReview").innerHTML = scopeCount
-      ? `<div class="empty-state">Nenhum flashcard pendente em ${escapeHTML(getFlashcardScopeLabel())}. As regras de dificuldade foram preservadas.</div>`
+      ? `<div class="empty-state">Nenhum flashcard pendente em ${escapeHTML(getFlashcardScopeLabel())}. Volte amanhã ou escolha outro filtro.</div>`
       : `<div class="empty-state">Nenhum flashcard encontrado em ${escapeHTML(getFlashcardScopeLabel())}.</div>`;
     return;
   }
 
-  const answer = state.ui.flashcardAnswerOpen
-    ? `
+  const isCloze = card.type === "cloze";
+  const open = Boolean(state.ui.flashcardAnswerOpen);
+  const hasBack = richTextHasContent(renderRichText(card.back));
+  const frontHTML = isCloze ? clozeRenderHTML(renderRichText(card.front), open) : renderRichText(card.front);
+  const answer =
+    open && (!isCloze || hasBack)
+      ? `
       <div class="flashcard-face flashcard-answer">
-        <strong>Resposta</strong>
+        <strong>${isCloze ? "Comentário" : "Resposta"}</strong>
         <div class="rich-card-content">${renderRichText(card.back)}</div>
       </div>
     `
-    : "";
+      : "";
+  const preview = srsPreview(card, todayISO(), state.flashcardSettings.intervals);
+  const grade = (key, label, cls, result) =>
+    `<button class="button ${cls}" data-action="reviewFlashcard" data-grade="${key}" data-result="${result}" data-id="${card.id}" type="button">${label}<small>${escapeHTML(preview[key])}</small></button>`;
 
   $("#flashcardReview").innerHTML = `
     <div class="flashcard-review-top">
       <div>
         <span class="tag">${escapeHTML(card.priority || "Média")}</span>
         <span class="tag">${escapeHTML(difficultyLabel(card.difficulty))}</span>
+        ${isCloze ? '<span class="tag">Lacuna</span>' : ""}
         <strong>${escapeHTML(getEntryScopeLabel(card))}</strong>
       </div>
       <span class="tag">${dueCount > 1 ? `${dueCount} pendentes no filtro` : "Pendente no filtro"}</span>
     </div>
     <div class="flashcard-face">
-      <strong>Frente</strong>
-      <div class="rich-card-content">${renderRichText(card.front)}</div>
+      <strong>${isCloze ? "Complete a lacuna" : "Frente"}</strong>
+      <div class="rich-card-content">${frontHTML}</div>
     </div>
     ${answer}
-    <div class="flashcard-metrics">
-      <span>${Number(card.reviews || 0)} revisões</span>
-      <span>${Number(card.correct || 0)} acertos</span>
-      <span>${Number(card.wrong || 0)} erros</span>
-      <span>Repetição: ${getDifficultyInterval(card.difficulty)} cartões</span>
+    <div class="flashcard-metrics">${flashcardMetricsHTML(card)}</div>
+    <div class="flashcard-actions flashcard-grades">
+      <button class="button secondary" data-action="showFlashcardAnswer" data-id="${card.id}" type="button">Mostrar resposta</button>
+      ${grade("again", "Errei", "ghost danger", "wrong")}
+      ${grade("hard", "Difícil", "ghost", "correct")}
+      ${grade("good", "Bom", "primary", "correct")}
+      ${grade("easy", "Fácil", "secondary", "correct")}
     </div>
     <div class="flashcard-actions">
-      <button class="button secondary" data-action="showFlashcardAnswer" data-id="${card.id}" type="button">Mostrar resposta</button>
-      <button class="button primary" data-action="reviewFlashcard" data-result="correct" data-id="${card.id}" type="button">Acertei</button>
-      <button class="button ghost danger" data-action="reviewFlashcard" data-result="wrong" data-id="${card.id}" type="button">Errei</button>
       <button class="button ghost" data-action="nextFlashcard" type="button">Próximo</button>
       <button class="button ghost" data-action="editFlashcard" data-id="${card.id}" type="button">Editar</button>
       <button class="button ghost danger" data-action="deleteFlashcard" data-id="${card.id}" type="button">Excluir flashcard</button>
     </div>
     <div class="flashcard-actions">
+      <span class="muted-note">Dificuldade do cartão (define o primeiro intervalo):</span>
       <button class="mini-button bad" data-action="setFlashcardDifficulty" data-difficulty="hard" data-id="${card.id}" type="button">Difícil</button>
       <button class="mini-button" data-action="setFlashcardDifficulty" data-difficulty="medium" data-id="${card.id}" type="button">Média</button>
       <button class="mini-button good" data-action="setFlashcardDifficulty" data-difficulty="easy" data-id="${card.id}" type="button">Fácil</button>
@@ -5280,25 +5338,25 @@ function renderFlashcardReview(card, dueCount, scopeCount = 0) {
   `;
 }
 
-function renderFlashcardCard(card, counter = Number(state.flashcardSettings.reviewCounter || 0)) {
-  const isDue = Number(card.nextDueReviewNumber || 0) <= counter;
+function renderFlashcardCard(card) {
+  const isDue = flashcardIsDue(card);
+  const isCloze = card.type === "cloze";
+  const back = isCloze && !richTextHasContent(renderRichText(card.back)) ? "" : `<div class="music-note rich-card-content">${renderRichText(card.back)}</div>`;
   return `
         <article class="flashcard-library-card">
           <div class="flashcard-card-top">
             <div>
               <span class="tag">${escapeHTML(card.priority || "Média")}</span>
               <span class="tag">${escapeHTML(difficultyLabel(card.difficulty))}</span>
-              <strong>${escapeHTML(richTextToPlain(card.front))}</strong>
+              ${isCloze ? '<span class="tag">Lacuna</span>' : ""}
+              <strong>${escapeHTML(flashcardFrontPlain(card))}</strong>
             </div>
-            <span class="tag">${isDue ? "Pendente" : `Faltam ${Number(card.nextDueReviewNumber || 0) - counter}`}</span>
+            <span class="tag">${escapeHTML(flashcardDueTag(card))}</span>
           </div>
-          <div class="music-note rich-card-content">${renderRichText(card.back)}</div>
+          ${back}
           <div class="flashcard-metrics">
             <span>${escapeHTML(getEntryScopeLabel(card))}</span>
-            <span>${Number(card.reviews || 0)} revisões</span>
-            <span>${Number(card.correct || 0)} acertos</span>
-            <span>${Number(card.wrong || 0)} erros</span>
-            <span>Repetição: ${getDifficultyInterval(card.difficulty)} cartões</span>
+            ${flashcardMetricsHTML(card)}
           </div>
           <div class="inline-actions">
             <button class="mini-button" data-action="studyFlashcard" data-id="${card.id}" type="button" ${isDue ? "" : "disabled"}>${isDue ? "Revisar" : "Aguardando"}</button>
@@ -5342,17 +5400,27 @@ function updateFlashcardReviewSettings({ silent = false } = {}) {
   if (!silent) showToast("Sessão de flashcards atualizada.");
 }
 
-function reviewFlashcard(cardId, isCorrect) {
+function reviewFlashcard(cardId, gradeInput) {
   const card = state.flashcards.find((item) => item.id === cardId);
-  if (!card) return;
+  if (!card) return null;
+  const grade = typeof gradeInput === "boolean" ? (gradeInput ? "good" : "again") : SRS_GRADES.includes(gradeInput) ? gradeInput : "good";
+  const today = todayISO();
+  const next = srsSchedule(card, grade, today, state.flashcardSettings.intervals);
 
-  state.flashcardSettings.reviewCounter = Number(state.flashcardSettings.reviewCounter || 0) + 1;
   card.reviews = Number(card.reviews || 0) + 1;
-  card.correct = Number(card.correct || 0) + (isCorrect ? 1 : 0);
-  card.wrong = Number(card.wrong || 0) + (isCorrect ? 0 : 1);
-  card.lastReviewed = todayISO();
-  card.nextDueReviewNumber = Number(state.flashcardSettings.reviewCounter || 0) + getDifficultyInterval(card.difficulty);
-  card.dueDate = todayISO();
+  card.correct = Number(card.correct || 0) + (grade === "again" ? 0 : 1);
+  card.wrong = Number(card.wrong || 0) + (grade === "again" ? 1 : 0);
+  card.lastReviewed = today;
+  card.reviewedAt = Date.now();
+  Object.assign(card, next, { srs: 1, nextDueReviewNumber: 0 });
+
+  // Cartões irmãos (lacunas do mesmo texto) ficam para amanhã, para não aparecerem em sequência.
+  if (card.clozeGroup) {
+    const tomorrow = srsAddDays(today, 1);
+    state.flashcards.forEach((sibling) => {
+      if (sibling.id !== card.id && sibling.clozeGroup === card.clozeGroup && String(sibling.dueDate || "") <= today) sibling.dueDate = tomorrow;
+    });
+  }
 
   state.ui.flashcardAnswerOpen = false;
   state.ui.activeFlashcardId = getFlashcardReviewQueue(getDueFlashcards(), card.id)[0]?.id || "";
@@ -5360,6 +5428,7 @@ function reviewFlashcard(cardId, isCorrect) {
   renderFlashcards();
   if (typeof renderCycle === "function") renderCycle();
   if (typeof todayAfterAction === "function") todayAfterAction("flash");
+  return { grade, ...next };
 }
 
 function resetAllStats() {
@@ -5370,6 +5439,11 @@ function resetAllStats() {
     ...card,
     dueDate: todayISO(),
     nextDueReviewNumber: 0,
+    srs: 1,
+    intervalDays: 0,
+    ease: 0,
+    lapses: 0,
+    reviewedAt: 0,
     reviews: 0,
     correct: 0,
     wrong: 0,
@@ -6161,6 +6235,7 @@ function renderCaseCard(item, court) {
       </div>
       ${renderCaseTags(item.tags)}
       <div class="inline-actions">
+        <button class="mini-button" data-estrutura="toFlash" data-kind="case" data-id="${item.id}" type="button">Virar flashcard</button>
         <button class="mini-button" data-action="editCase" data-court="${court}" data-id="${item.id}" type="button">Editar</button>
         <button class="mini-button bad" data-action="deleteCase" data-court="${court}" data-id="${item.id}" type="button">Excluir</button>
       </div>
@@ -7020,6 +7095,7 @@ function renderLegalMaterialCard(item) {
           <button class="mini-button" data-action="copyLegalMaterial" data-id="${item.id}" type="button">${copyLabel}</button>
           ${item.type === "table" ? `<button class="mini-button" data-action="copyLegalMaterialText" data-id="${item.id}" type="button">Copiar texto</button>` : ""}
           <button class="mini-button" data-action="downloadLegalMaterial" data-id="${item.id}" type="button">${downloadLabel}</button>
+          ${item.type === "image" ? "" : `<button class="mini-button" data-estrutura="toFlash" data-kind="material" data-id="${item.id}" type="button">Virar flashcard</button>`}
           <button class="mini-button" data-action="editLegalMaterial" data-id="${item.id}" type="button">Editar</button>
           <button class="mini-button bad" data-action="deleteLegalMaterial" data-id="${item.id}" type="button">Excluir</button>
         </div>
@@ -8823,56 +8899,101 @@ function attachEvents() {
     showToast("Edicao cancelada.");
   });
 
+  $("#flashcardType").addEventListener("change", syncFlashcardTypeUI);
+  $("#flashcardClozeText").addEventListener("input", updateClozeCount);
+  $("#flashcardClozeMarkBtn").addEventListener("click", () => {
+    const field = $("#flashcardClozeText");
+    const { selectionStart: start, selectionEnd: end, value } = field;
+    if (start === end) {
+      showToast("Selecione no texto a palavra ou o trecho que vai virar lacuna.");
+      field.focus();
+      return;
+    }
+    const selected = value.slice(start, end).trim();
+    if (!selected || /\[\[|\]\]/.test(selected)) {
+      showToast("Selecione um trecho que ainda não seja lacuna.");
+      return;
+    }
+    field.value = `${value.slice(0, start)}[[${selected}]]${value.slice(end)}`;
+    field.focus();
+    field.setSelectionRange(end + 4, end + 4);
+    updateClozeCount();
+  });
+
   $("#flashcardForm").addEventListener("submit", (event) => {
     event.preventDefault();
     const { subjectId, topicId } = resolveSubjectTopic("#flashcardSubject", "#flashcardTopic");
-    const front = sanitizeNoteHTML($("#flashcardFrontEditor").innerHTML.trim());
+    const type = $("#flashcardType").value === "cloze" ? "cloze" : "basic";
     const back = sanitizeNoteHTML($("#flashcardBackEditor").innerHTML.trim());
-    if (!subjectId || !richTextHasContent(front) || !richTextHasContent(back)) {
-      showToast("Preencha matéria, frente e verso do flashcard.");
-      return;
+    const existing = state.flashcards.find((item) => item.id === state.ui.activeFlashcardEditId);
+    let fronts;
+    if (type === "cloze") {
+      fronts = clozeSplit($("#flashcardClozeText").value);
+      if (!subjectId) {
+        showToast("Escolha a matéria do flashcard.");
+        return;
+      }
+      if (!fronts.length) {
+        showToast("Marque ao menos uma lacuna: selecione o trecho e clique em Marcar lacuna.");
+        return;
+      }
+    } else {
+      const front = sanitizeNoteHTML($("#flashcardFrontEditor").innerHTML.trim());
+      if (!subjectId || !richTextHasContent(front) || !richTextHasContent(back)) {
+        showToast("Preencha matéria, frente e verso do flashcard.");
+        return;
+      }
+      fronts = [front];
     }
 
-    const card = normalizeFlashcard({
-      id: state.ui.activeFlashcardEditId || uid(),
-      subjectId,
-      topicId,
-      front,
-      back,
-      priority: $("#flashcardPriority").value,
-      difficulty: $("#flashcardDifficulty").value,
-      createdAt: todayISO(),
-      dueDate: todayISO(),
-      nextDueReviewNumber: Number(state.flashcardSettings.reviewCounter || 0),
-      reviews: 0,
-      correct: 0,
-      wrong: 0,
-      lastReviewed: "",
-      updatedAt: new Date().toISOString(),
+    const clozeGroup = type === "cloze" ? existing?.clozeGroup || uid() : "";
+    const cards = fronts.map((front) =>
+      normalizeFlashcard({
+        id: uid(),
+        subjectId,
+        topicId,
+        front,
+        back,
+        type,
+        clozeGroup,
+        priority: $("#flashcardPriority").value,
+        difficulty: $("#flashcardDifficulty").value,
+        createdAt: todayISO(),
+        dueDate: todayISO(),
+        srs: 1,
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    cards.forEach((card, index) => {
+      if (index === 0 && existing) {
+        Object.assign(existing, {
+          ...card,
+          id: existing.id,
+          createdAt: existing.createdAt || card.createdAt,
+          reviews: existing.reviews,
+          correct: existing.correct,
+          wrong: existing.wrong,
+          lastReviewed: existing.lastReviewed,
+          nextDueReviewNumber: existing.nextDueReviewNumber,
+          dueDate: existing.dueDate,
+          srs: existing.srs,
+          intervalDays: existing.intervalDays,
+          ease: existing.ease,
+          lapses: existing.lapses,
+          reviewedAt: existing.reviewedAt,
+        });
+      } else {
+        state.flashcards.push(card);
+      }
     });
-    const existing = state.flashcards.find((item) => item.id === state.ui.activeFlashcardEditId);
-    if (existing) {
-      Object.assign(existing, {
-        ...card,
-        id: existing.id,
-        reviews: existing.reviews,
-        correct: existing.correct,
-        wrong: existing.wrong,
-        lastReviewed: existing.lastReviewed,
-        nextDueReviewNumber: existing.nextDueReviewNumber,
-        dueDate: existing.dueDate,
-      });
-    } else {
-      state.flashcards.push(card);
-    }
-    state.ui.activeFlashcardId = card.id;
+    state.ui.activeFlashcardId = existing?.id || cards[0].id;
     state.ui.flashcardAnswerOpen = false;
     saveState();
     clearFormDraft("flashcard");
     resetFlashcardForm();
     render();
     estruturaCloseModal("flash");
-    showToast(existing ? "Flashcard atualizado." : "Flashcard salvo.");
+    showToast(existing ? "Flashcard atualizado." : cards.length > 1 ? `${cards.length} flashcards criados, um por lacuna.` : "Flashcard salvo.");
   });
 
   $("#flashcardSettingsForm").addEventListener("submit", (event) => {
@@ -9171,8 +9292,9 @@ function handleAction(action) {
   }
 
   if (type === "reviewFlashcard") {
-    reviewFlashcard(id, action.dataset.result === "correct");
-    showToast(action.dataset.result === "correct" ? "Flashcard marcado como acerto." : "Flashcard marcado como erro.");
+    const grade = action.dataset.grade || (action.dataset.result === "correct" ? "good" : "again");
+    const result = reviewFlashcard(id, grade);
+    if (result) showToast(grade === "again" ? "Errei: o cartão volta ainda hoje." : `Próxima revisão ${result.intervalDays <= 1 ? "" : "em "}${result.intervalDays === 1 ? "amanhã" : srsIntervalLabel(result.intervalDays)}.`);
     return;
   }
 
@@ -9198,9 +9320,8 @@ function handleAction(action) {
   if (type === "studyFlashcard") {
     const card = state.flashcards.find((item) => item.id === id);
     if (!card) return;
-    const counter = Number(state.flashcardSettings.reviewCounter || 0);
-    if (Number(card.nextDueReviewNumber || 0) > counter) {
-      showToast("Este flashcard ainda não está pendente pela regra de dificuldade.");
+    if (!flashcardIsDue(card)) {
+      showToast(`Este flashcard volta ${srsDueLabel(card, todayISO())}.`);
       return;
     }
     const subjectId = getEntrySubjectId(card);

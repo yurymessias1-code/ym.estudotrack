@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="assets/favicon-estudos-track.png" />
     <meta name="theme-color" content="#0f766e" />
     <link rel="manifest" href="manifest.json" />
-    <link rel="stylesheet" href="styles.css?v=20261205-organizar" />
+    <link rel="stylesheet" href="styles.css?v=20261207-srs" />
   </head>
   <body>
     <div class="app-shell">
@@ -1554,23 +1554,24 @@
             <form class="panel form-panel" id="flashcardSettingsForm">
               <div class="panel-header">
                 <div>
-                  <p class="eyebrow">Repetição</p>
-                  <h3>Intervalos por dificuldade</h3>
+                  <p class="eyebrow">Repetição por data</p>
+                  <h3>Primeira revisão (em dias)</h3>
                 </div>
               </div>
+              <p class="muted-note">Dias até o cartão voltar depois do primeiro acerto, conforme a dificuldade dele. Depois disso o intervalo cresce a cada acerto; errar traz o cartão de volta hoje.</p>
               <div class="split-inputs">
                 <label>
-                  Difícil
-                  <input id="hardInterval" type="number" min="1" max="99" value="4" required />
+                  Cartão difícil
+                  <input id="hardInterval" type="number" min="1" max="99" value="1" required />
                 </label>
                 <label>
-                  Média
-                  <input id="mediumInterval" type="number" min="1" max="99" value="8" required />
+                  Cartão médio
+                  <input id="mediumInterval" type="number" min="1" max="99" value="2" required />
                 </label>
               </div>
               <label>
-                Fácil
-                <input id="easyInterval" type="number" min="1" max="99" value="12" required />
+                Cartão fácil
+                <input id="easyInterval" type="number" min="1" max="99" value="3" required />
               </label>
               <button class="button secondary" type="submit">Salvar intervalos</button>
             </form>
@@ -2255,7 +2256,23 @@
                   <select id="flashcardTopic"></select>
                 </label>
               </div>
-              <div class="editor-field">
+              <label>
+                Tipo de cartão
+                <select id="flashcardType">
+                  <option value="basic" selected>Frente e verso</option>
+                  <option value="cloze">Lacuna (completar o trecho)</option>
+                </select>
+              </label>
+              <div class="editor-field hidden" id="flashcardClozeField">
+                <span class="field-title">Texto com lacunas</span>
+                <p class="muted-note">Selecione a palavra ou o trecho e clique em "Marcar lacuna" (ou escreva entre [[colchetes duplos]]). Cada lacuna vira um cartão, que esconde só aquele trecho.</p>
+                <div class="inline-actions">
+                  <button class="mini-button" id="flashcardClozeMarkBtn" type="button">Marcar lacuna</button>
+                  <span class="tag" id="flashcardClozeCount">Nenhuma lacuna ainda</span>
+                </div>
+                <textarea id="flashcardClozeText" rows="7" placeholder="Ex.: A ação de improbidade prescreve em [[oito anos]], contados do [[fim do mandato]]."></textarea>
+              </div>
+              <div class="editor-field" id="flashcardFrontField">
                 <span class="field-title">Frente</span>
                 <div class="rich-editor-toolbar" data-editor="#flashcardFrontEditor" aria-label="Editor da frente do flashcard">
                   <button class="mini-button" data-rich-command="bold" type="button">B</button>
@@ -2279,7 +2296,7 @@
                 <div id="flashcardFrontEditor" class="note-editor rich-text-editor compact-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Pergunta, conceito ou enunciado"></div>
               </div>
               <div class="editor-field">
-                <span class="field-title">Verso</span>
+                <span class="field-title" id="flashcardBackTitle">Verso</span>
                 <div class="rich-editor-toolbar" data-editor="#flashcardBackEditor" aria-label="Editor do verso do flashcard">
                   <button class="mini-button" data-rich-command="bold" type="button">B</button>
                   <button class="mini-button" data-rich-command="italic" type="button">I</button>
@@ -2380,7 +2397,8 @@
     <script src="sessao.js?v=20261203-jarevisei"></script>
     <script src="mesclar.js?v=20261203-jarevisei"></script>
     <script src="retencao.js?v=20261117-sync"></script>
-    <script src="estrutura.js?v=20261206-topicos"></script>
-    <script src="app.js?v=20261205-organizar"></script>
+    <script src="flashcards-srs.js?v=20261207-srs"></script>
+    <script src="estrutura.js?v=20261207-srs"></script>
+    <script src="app.js?v=20261207-srs"></script>
   </body>
 </html>

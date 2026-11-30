@@ -37,6 +37,7 @@ Aplicativo web estático para controle de estudos para concursos, com:
 - **reforço automático** quando o acerto em um assunto fica baixo;
 - **lembrete semanal de backup**;
 - **menu agrupado** e, no celular, **barra inferior** com o painel **Mais**.
+- **Flashcards com repetição por data**: quatro respostas (Errei, Difícil, Bom, Fácil), cada botão mostra quando o cartão volta; errar traz o cartão de volta hoje e o intervalo cresce a cada acerto. Cartões antigos (regra por contagem de cartões) são convertidos uma vez, a partir do dia em que você abrir esta versão. Cartões com **lacuna** (marque o trecho e cada lacuna vira um cartão, ótimo para lei seca) e o botão **Virar flashcard** em julgados, leis, tabelas e anotações.
 - **Jurisprudências e Flashcards** com o mesmo menu **Matérias e assuntos** do Caderno de erros, busca própria de cada aba e janelas de cadastro (botões **Adicionar jurisprudência**, **Adicionar material** e **Novo flashcard**).
 
 ## Como publicar no GitHub

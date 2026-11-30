@@ -332,14 +332,14 @@ function estruturaSetJurisSelection(subject, topic) {
 
 function estruturaFlashSearchText(card) {
   const subject = getSubject(getEntrySubjectId(card));
-  return normalizeSearchText([richTextToPlain(card.front), richTextToPlain(card.back), getEntryScopeLabel(card), subject?.name, card.priority, difficultyLabel(card.difficulty)].join(" "));
+  return normalizeSearchText([richTextToPlain(card.front), card.type === "cloze" ? "lacuna" : "", richTextToPlain(card.back), getEntryScopeLabel(card), subject?.name, card.priority, difficultyLabel(card.difficulty)].join(" "));
 }
 
-function estruturaFlashMatchesBase(card, counter) {
+function estruturaFlashMatchesBase(card) {
   const filters = estruturaUI.flash;
   const search = normalizeSearchText(filters.search);
   if (search && !estruturaFlashSearchText(card).includes(search)) return false;
-  const due = Number(card.nextDueReviewNumber || 0) <= counter;
+  const due = flashcardIsDue(card);
   if (filters.status === "due") return due;
   if (filters.status === "waiting") return !due;
   if (filters.status === "hard") return card.difficulty === "hard";
@@ -350,7 +350,6 @@ function estruturaRenderFlashLibrary() {
   const library = $("#flashcardLibrary");
   const nav = $("#flashNav");
   if (!library || !nav) return;
-  const counter = Number(state.flashcardSettings.reviewCounter || 0);
   const clean = estruturaCleanFilters(estruturaUI.flash, state.subjects, state.topics);
   estruturaUI.flash.subject = clean.subject;
   estruturaUI.flash.topic = clean.topic;
@@ -361,8 +360,8 @@ function estruturaRenderFlashLibrary() {
   if ($("#flashcardLibStatus")) $("#flashcardLibStatus").value = filters.status;
 
   const all = state.flashcards;
-  const base = all.filter((card) => estruturaFlashMatchesBase(card, counter));
-  nav.innerHTML = estruturaNavHTML("flash", estruturaBuildNav(base, state.subjects, state.topics, { isDue: (card) => Number(card.nextDueReviewNumber || 0) <= counter, keep: filters }), filters, {
+  const base = all.filter((card) => estruturaFlashMatchesBase(card));
+  nav.innerHTML = estruturaNavHTML("flash", estruturaBuildNav(base, state.subjects, state.topics, { isDue: (card) => flashcardIsDue(card), keep: filters }), filters, {
     emptyText: "O menu aparece quando houver flashcards.",
   });
   $("#flashCrumb").innerHTML = estruturaCrumbHTML("flash", filters, maps);
@@ -383,7 +382,7 @@ function estruturaRenderFlashLibrary() {
       : `<div class="empty-state"><p>Sua biblioteca de flashcards aparecerá aqui.</p><button class="button primary" data-estrutura="add" data-kind="flash" type="button">Cadastrar o primeiro flashcard</button></div>`;
     return;
   }
-  library.innerHTML = estruturaGroupsHTML(matches, filters, state.subjects, state.topics, (card) => renderFlashcardCard(card, counter), "cartão", "cartões");
+  library.innerHTML = estruturaGroupsHTML(matches, filters, state.subjects, state.topics, renderFlashcardCard, "cartão", "cartões");
 }
 
 function cycleSetValueIfIdleSafe(selector, value) {
@@ -510,6 +509,45 @@ function estruturaOrganizeSuggestAll() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Virar flashcard: julgado, lei, tabela ou anotação → janela do cartão */
+/* ------------------------------------------------------------------ */
+
+function estruturaToFlash(kind, id, trigger) {
+  const item = kind === "case" ? [...(state.cases.STJ || []), ...(state.cases.STF || [])].find((entry) => entry.id === id) : (state.legalMaterials || []).find((entry) => entry.id === id);
+  if (!item) return;
+  if (kind === "material" && item.type === "image") {
+    showToast("Imagens ainda não viram flashcard. Copie para uma anotação o trecho que quer memorizar.");
+    return;
+  }
+  resetFlashcardForm();
+  const subjectId = getEntrySubjectId(item);
+  if (subjectId && [...$("#flashcardSubject").options].some((option) => option.value === subjectId)) {
+    $("#flashcardSubject").value = subjectId;
+    syncScopedTopicSelect("#flashcardSubject", "#flashcardTopic");
+    if (item.topicId && [...$("#flashcardTopic").options].some((option) => option.value === item.topicId)) $("#flashcardTopic").value = item.topicId;
+  }
+  const title = item.title || "";
+  if (kind === "material" && (item.type === "law" || item.type === "note")) {
+    // Lei seca e anotações: texto com lacunas, para marcar as palavras-chave.
+    const text = clozeHtmlToText(renderRichText(item.content || "")).slice(0, 2500);
+    $("#flashcardType").value = "cloze";
+    $("#flashcardClozeText").value = text;
+    $("#flashcardBackEditor").innerHTML = item.reference ? renderRichText(`${title} — ${item.reference}`) : renderRichText(title);
+    showToast("Selecione as palavras-chave e clique em Marcar lacuna. Cada lacuna vira um cartão.");
+  } else if (kind === "material") {
+    $("#flashcardFrontEditor").innerHTML = renderRichText(title);
+    $("#flashcardBackEditor").innerHTML = renderRichText(item.content || "");
+    showToast("Confira a frente e o verso e salve.");
+  } else {
+    $("#flashcardFrontEditor").innerHTML = renderRichText(`Qual a tese fixada em ${title}?${item.theme ? ` (${item.theme})` : ""}`);
+    $("#flashcardBackEditor").innerHTML = renderRichText(item.summary || "");
+    showToast("Confira a frente e o verso e salve.");
+  }
+  syncFlashcardTypeUI();
+  estruturaOpenModal("flash", { returnFocus: trigger || document.activeElement });
+}
+
+/* ------------------------------------------------------------------ */
 /* Janelas de cadastro                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -612,6 +650,10 @@ function estruturaHandleClick(event) {
     }
     if (type === "close") {
       estruturaCloseModal(button.dataset.kind);
+      return;
+    }
+    if (type === "toFlash") {
+      estruturaToFlash(button.dataset.kind, button.dataset.id, button);
       return;
     }
     if (type === "courtAll") {

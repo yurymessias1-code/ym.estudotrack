@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node tests/smoke-tests.js",
     "test:e2e": "node tests/e2e/run-all.js",
-    "test:all": "npm test && npm run test:e2e"
+    "test:all": "npm test && npm run test:e2e",
+    "versao": "node tools/versionar.js",
+    "versao:verificar": "node tools/versionar.js --verificar"
   },
   "devDependencies": {
     "playwright": "^1.48.0"

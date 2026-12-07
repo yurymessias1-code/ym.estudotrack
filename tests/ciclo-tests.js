@@ -594,6 +594,9 @@ test("caderno de erros: reincidente aparece na terceira vez e passa na frente da
   assert.strictEqual(step.leech, true);
   assert.strictEqual(ctx.errorIsLeech(st.errorNotebook[1]), true);
   assert.strictEqual(ctx.errorIsLeech(st.errorNotebook[4]), false, "dominado não é reincidente");
+  // "Esqueci" agenda a próxima revisão a partir do dia em que o teste roda; para este teste de ordem a data
+  // precisa ser fixa, senão o resultado muda conforme o dia.
+  st.errorNotebook[1].dueDate = "2026-11-09";
   const due = ctx.getDueErrors("2026-12-01").map((entry) => entry.id);
   assert.strictEqual(JSON.stringify(due), JSON.stringify(["reinc", "velho", "novo"]), "reincidentes primeiro, depois os mais antigos");
 });

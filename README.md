@@ -370,6 +370,18 @@ npm run test:e2e              # roteiros no Chromium: ciclo, caderno de erros (c
 
 Os testes de `push-tests.js` executam o `index.ts` da função de verdade (com Supabase e web-push simulados), e os de navegador sobem um servidor estático próprio. Não precisam de rede nem de conta.
 
+### Versão dos arquivos (cache do navegador)
+
+Cada script e estilo do `index.html` termina em `?v=...`; o navegador só baixa de novo um arquivo quando esse valor muda. Para não esquecer nenhum, o projeto usa **uma versão única** para todos:
+
+```
+npm run versao                       # nova versão com data e hora, ex.: 20261207-1530
+npm run versao -- excluir-revisao    # data de hoje + um rótulo, ex.: 20261207-excluir-revisao
+npm run versao:verificar             # só confere (os testes também conferem)
+```
+
+Rode `npm run versao` sempre que alterar qualquer `.js` ou o `styles.css`, antes de publicar. Se alguém esquecer e deixar versões diferentes, `npm test` falha apontando o problema.
+
 ### Testes automáticos no GitHub
 
 O arquivo `.github/workflows/tests.yml` roda tudo a cada envio (push) e em pull requests: primeiro os testes de código, depois os do navegador (com as capturas de tela guardadas como artefato por 7 dias). O resultado aparece na aba **Actions** do repositório e como ✓ ou ✗ ao lado de cada commit.

@@ -3672,6 +3672,28 @@ td {
   background: var(--panel);
 }
 
+.upcoming-day.heavy {
+  border-left: 3px solid var(--amber);
+}
+
+.upcoming-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.upcoming-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.upcoming-count.heavy {
+  color: var(--amber);
+}
+
 .upcoming-day ul {
   margin: 6px 0 0;
   padding-left: 18px;

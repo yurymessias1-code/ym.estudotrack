@@ -1221,4 +1221,27 @@ test("excluir revisão: manual sai de vez e desfazer traz a de estudo de volta",
   assert.strictEqual(ctx.dismissRevision("nao-existe"), null);
 });
 
+test("carga por dia: soma revisões pendentes e erros, ignora dispensadas e dominados, e avisa acima do limite", () => {
+  const day = "2026-12-10";
+  const revisions = [
+    normalizeRevision({ id: "a", kind: "study", subjectId: "s1", topicId: "t1", dueDate: day }),
+    normalizeRevision({ id: "b", kind: "study", subjectId: "s1", topicId: "t2", dueDate: day }),
+    normalizeRevision({ id: "c", kind: "manual", subjectId: "s1", originKey: "manual:c", dueDate: day }),
+    normalizeRevision({ id: "d", kind: "study", subjectId: "s1", topicId: "t3", dueDate: day, status: "dismissed" }),
+    normalizeRevision({ id: "e", kind: "study", subjectId: "s1", topicId: "t4", dueDate: "2026-12-11" }),
+  ];
+  const errors = [
+    normalizeErrorEntry({ id: "x", subjectId: "s1", statement: "a", dueDate: day }),
+    normalizeErrorEntry({ id: "y", subjectId: "s1", statement: "b", dueDate: day, mastered: true }),
+    normalizeErrorEntry({ id: "z", subjectId: "s1", statement: "c", dueDate: "2026-12-12" }),
+  ];
+  const load = ctx.cycleDayLoad(day, revisions, errors, 4);
+  assert.strictEqual(load.revisions, 3, "3 revisões pendentes (a dispensada e as de outros dias não contam)");
+  assert.strictEqual(load.errors, 1, "1 erro (o dominado e os de outros dias não contam)");
+  assert.strictEqual(load.total, 4);
+  assert.strictEqual(load.heavy, false, "no limite ainda não passa");
+  assert.strictEqual(ctx.cycleDayLoad(day, revisions, errors, 3).heavy, true, "acima do limite avisa");
+  assert.strictEqual(ctx.cycleDayLoad("2026-12-20", revisions, errors, 3).total, 0);
+});
+
 console.log(`ciclo-tests: ${passed} testes passaram.`);

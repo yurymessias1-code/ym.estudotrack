@@ -1622,6 +1622,17 @@ function cycleExcerpt(text, max = 120) {
   return clean.length > max ? `${clean.slice(0, max - 1).trim()}…` : clean;
 }
 
+/**
+ * Quanto cai num dia futuro: revisões pendentes + erros do caderno (o limite diário vale para os dois juntos).
+ * "heavy" avisa que o dia passa do limite, para dar tempo de espalhar antes de acumular.
+ */
+function cycleDayLoad(date, revisions, errors, limit) {
+  const revCount = revisions.filter((revision) => revision.status === "pending" && revision.dueDate === date).length;
+  const errCount = errors.filter((entry) => !entry.mastered && entry.dueDate === date).length;
+  const total = revCount + errCount;
+  return { revisions: revCount, errors: errCount, total, heavy: Boolean(limit) && total > limit };
+}
+
 function renderRevisionUpcoming(pending, today) {
   const container = $("#revisionUpcoming");
   const horizon = cycleAddDays(today, 14);
@@ -1641,11 +1652,18 @@ function renderRevisionUpcoming(pending, today) {
   container.innerHTML =
     [...groups.entries()]
       .map(
-        ([date, list]) => `
-          <div class="upcoming-day">
-            <strong>${escapeHTML(cycleWeekdayShort(date))}, ${formatDate(date)}</strong>
+        ([date, list]) => {
+          const load = cycleDayLoad(date, pending, state.errorNotebook, state.cycleSettings.dailyLimit);
+          const count = `${cyclePlural(load.total, "item", "itens")}${load.errors ? ` (${cyclePlural(load.errors, "erro", "erros")})` : ""}${load.heavy ? ` · acima do limite de ${state.cycleSettings.dailyLimit} por dia` : ""}`;
+          return `
+          <div class="upcoming-day${load.heavy ? " heavy" : ""}">
+            <div class="upcoming-head">
+              <strong>${escapeHTML(cycleWeekdayShort(date))}, ${formatDate(date)}</strong>
+              <span class="upcoming-count${load.heavy ? " heavy" : ""}">${escapeHTML(count)}</span>
+            </div>
             <ul>${list.map((revision) => `<li>${escapeHTML(revisionLabel(revision))} <small>${revisionStageLabel(revision)}</small></li>`).join("")}</ul>
-          </div>`
+          </div>`;
+        }
       )
       .join("") + (later > 0 ? `<p class="muted-note">+ ${later} ${later === 1 ? "revisão" : "revisões"} depois dos próximos 14 dias.</p>` : "");
   if (!shown.length) {
@@ -3353,6 +3371,7 @@ if (typeof module !== "undefined" && module.exports) {
     cycleUndoQuickReview,
     dismissRevision,
     undoDismissRevision,
+    cycleDayLoad,
     cycleQuickUndoNote,
     cycleRatedMessage,
     cycleSuggestResult,

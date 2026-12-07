@@ -241,6 +241,8 @@ O código fica em `ciclo.js` (carregado antes do `app.js`); os dados entram no m
 ### Revisão
 
 - Ao registrar estudo (Pomodoro, registro manual ou importação recente) com **10 minutos ou mais por assunto no dia**, o app agenda as revisões automaticamente. Só vale para estudos feitos a partir do primeiro acesso a esta versão; use **Gerar revisões dos últimos 14 dias** para trazer o que ficou para trás.
+- **Excluir uma revisão da fila:** o botão **Excluir** da aba Revisão dispensa a revisão de vez. Ela some de Revisão, de Hoje, da agenda e dos lembretes e **não é recriada**, nem ao redesenhar a tela nem ao recarregar ou sincronizar com outro aparelho. Logo depois de excluir aparece **Desfazer**. Por baixo, o registro fica guardado como "dispensada" (só para a criação automática lembrar da origem); revisões manuais saem de vez. Um reforço por acerto baixo que você excluiu só volta se você resolver novas questões ainda fracas daquele assunto. Estudar o mesmo assunto de novo em outro dia abre uma cadeia nova, porque é um estudo novo.
+- **Carga dos próximos dias:** em **Próximas**, cada dia mostra quantos itens caem nele (revisões e erros do caderno juntos) e é destacado quando passa do limite diário.
 - Intervalos padrão entre revisões: **1, 7, 30 e 60 dias** (editáveis em **Ajustes**). Também dá para agendar revisões à mão.
 - O **modo revisão ativa** primeiro pede para você lembrar o assunto sem olhar nada (o texto fica no histórico) e só depois mostra o que você tem sobre ele: flashcards, erros abertos, leis e julgados cadastrados e a precisão em questões.
 - Você avalia a lembrança: **Esqueci** (volta ao início), **Difícil** (repete a etapa com metade do intervalo), **Bom** (próxima etapa) ou **Fácil** (próxima etapa com intervalo 50% maior). Cada botão mostra quando a revisão volta.
@@ -362,6 +364,7 @@ node tests/sessao-tests.js    # janela "O que você estudou?": criação de mat�
 node tests/merge-tests.js     # junção de estados entre aparelhos: coleções, exclusões (lápides), convergência
 node tests/mesclar-tests.js   # mesclar assuntos e matérias, com desfazer
 node tests/retencao-tests.js  # sequência, mapa de dias, aderência, retenção, carga e erros
+node tests/versionar-tests.js  # versão única (?v=) dos arquivos do index.html
 node tests/caderno-tests.js    # menu por matéria/assunto, filtros, agrupamento, anotações, ids de prints e redução de imagens
 npm install && npx playwright install chromium    # uma vez, para os testes no navegador
 npm run test:e2e              # roteiros no Chromium: ciclo, caderno de erros (colar print, menu, persistência), prints na nuvem (outro aparelho, exclusão, fila offline, backup), lembretes, Hoje, janela de sessão (e foco preso), sincronização

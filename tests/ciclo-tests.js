@@ -1177,4 +1177,45 @@ test("já revisei: ignora revisão inexistente ou já concluída", () => {
   assert.strictEqual(ctx.cycleQuickUndoNote(), "");
 });
 
+test("excluir revisão: a criação automática não recria a que foi excluída da fila", () => {
+  const st = freshState();
+  st.studyLogs = [log("t1", "2026-11-10"), log("t1", "2026-11-11"), log("t2", "2026-11-11")];
+  assert.strictEqual(ctx.syncAutoRevisions(), 2);
+  const t1 = st.revisions.find((r) => r.topicId === "t1");
+  const out = ctx.dismissRevision(t1.id);
+  assert.strictEqual(out.removed, false, "revisão de estudo fica como dispensada");
+  assert.strictEqual(st.revisions.find((r) => r.id === t1.id).status, "dismissed");
+  assert.strictEqual(ctx.syncAutoRevisions(), 0, "rodar de novo não recria a excluída");
+  assert.strictEqual(st.revisions.filter((r) => r.topicId === "t1" && r.status === "pending").length, 0);
+  assert.strictEqual(ctx.getDueRevisions("2030-01-01").filter((r) => r.topicId === "t1").length, 0, "não aparece na fila");
+  assert.strictEqual(st.revisions.filter((r) => r.topicId === "t2" && r.status === "pending").length, 1, "as outras continuam");
+  // estudar o assunto de novo em outro dia abre uma cadeia nova (é um estudo novo)
+  st.studyLogs.push(log("t1", "2026-11-20"));
+  assert.strictEqual(ctx.syncAutoRevisions(), 1);
+});
+
+test("excluir revisão: o status 'dismissed' sobrevive à normalização (salvar e abrir de novo)", () => {
+  const st = freshState();
+  st.revisions = [normalizeRevision({ id: "w", kind: "weak", subjectId: "s1", topicId: "t1", originKey: "weak:t1:2026-11-12", baseDate: "2026-11-12" })];
+  ctx.dismissRevision("w");
+  st.revisions = st.revisions.map(normalizeRevision);
+  assert.strictEqual(st.revisions[0].status, "dismissed", "o status não volta para pendente ao reabrir");
+  assert.strictEqual(normalizeRevision({ id: "x", status: "qualquer-coisa" }).status, "pending", "valor desconhecido continua virando pendente");
+});
+
+test("excluir revisão: manual sai de vez e desfazer traz a de estudo de volta", () => {
+  const st = freshState();
+  st.revisions = [
+    normalizeRevision({ id: "m", kind: "manual", subjectId: "s1", originKey: "manual:abc" }),
+    normalizeRevision({ id: "s", kind: "study", subjectId: "s1", topicId: "t1", originKey: "study:t1:2026-11-10" }),
+  ];
+  assert.strictEqual(ctx.dismissRevision("m").removed, true);
+  assert.strictEqual(st.revisions.some((r) => r.id === "m"), false);
+  const undo = ctx.dismissRevision("s");
+  assert.strictEqual(ctx.undoDismissRevision(undo), true);
+  assert.strictEqual(st.revisions.find((r) => r.id === "s").status, "pending");
+  assert.strictEqual(ctx.undoDismissRevision(undo), false, "não desfaz o que já está pendente");
+  assert.strictEqual(ctx.dismissRevision("nao-existe"), null);
+});
+
 console.log(`ciclo-tests: ${passed} testes passaram.`);

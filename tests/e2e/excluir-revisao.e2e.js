@@ -100,6 +100,27 @@ const BASE = process.env.BASE_URL;
   await page.waitForTimeout(200);
   assert.strictEqual(await page.evaluate(() => state.revisions.length), 1, "a manual foi removida de vez");
 
+  // tela Hoje: "Dispensar" tira a revisão da fila sem confirmação, mostra Desfazer e não recria
+  await page.click('.nav-button[data-view="hoje"]');
+  await page.waitForTimeout(250);
+  const dialogsAntes = dialogs.length;
+  assert.strictEqual(await page.locator('.today-list [data-cycle-action="dismissRevision"]').count(), 1, "Hoje tem o botão Dispensar na revisão");
+  await page.click('.today-list [data-cycle-action="dismissRevision"]');
+  await page.waitForTimeout(250);
+  assert.strictEqual(dialogs.length, dialogsAntes, "Dispensar não abre janela de confirmação");
+  assert.strictEqual(await page.locator('.today-list [data-cycle-action="dismissRevision"]').count(), 0, "a revisão saiu de Hoje");
+  assert.strictEqual(await page.locator('[data-cycle-action="undoDismiss"]').count(), 1, "Hoje mostra o aviso com Desfazer");
+  await page.evaluate(() => { render(); render(); });
+  assert.strictEqual(await page.evaluate(() => state.revisions.filter((r) => r.status === "pending").length), 0, "não foi recriada");
+  assert.strictEqual(await page.evaluate(() => state.revisions[0].status), "dismissed");
+  await page.click('[data-cycle-action="undoDismiss"]');
+  await page.waitForTimeout(250);
+  assert.strictEqual(await page.locator('.today-list [data-cycle-action="dismissRevision"]').count(), 1, "Desfazer trouxe a revisão de volta para Hoje");
+  assert.strictEqual(await page.evaluate(() => state.revisions[0].status), "pending");
+  await page.click('.today-list [data-cycle-action="quickReview"]');
+  await page.waitForTimeout(250);
+  assert.strictEqual(await page.locator('.today-list [data-cycle-action="dismissRevision"]').count(), 0, "o botão Já revisei continua funcionando ao lado do Dispensar");
+
   console.log("ERROS JS:", errors.length ? errors : "nenhum");
   assert.strictEqual(errors.length, 0);
   await browser.close();

@@ -2309,8 +2309,9 @@ function handleCycleAction(button) {
     showToast("Revisão encerrada.");
     return undefined;
   }
-  if (type === "deleteRevision") {
-    if (!window.confirm("Excluir esta revisão da fila? O site entende que ela não será feita e não a recria.")) return undefined;
+  if (type === "deleteRevision" || type === "dismissRevision") {
+    // Na aba Revisão pede confirmação; na tela Hoje ("Dispensar") não, porque o aviso com Desfazer aparece logo em seguida.
+    if (type === "deleteRevision" && !window.confirm("Excluir esta revisão da fila? O site entende que ela não será feita e não a recria.")) return undefined;
     const dismissed = dismissRevision(id);
     if (!dismissed) return undefined;
     cycleUI.dismissUndo = dismissed.removed ? null : dismissed;

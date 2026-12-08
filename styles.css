@@ -4594,6 +4594,30 @@ td {
   font-weight: 700;
 }
 
+.today-list li .today-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Telas estreitas: o nome fica inteiro numa linha e os botões vêm logo abaixo, em vez de espremer o texto. */
+@media (max-width: 560px) {
+  .today-list li.has-actions {
+    flex-wrap: wrap;
+  }
+
+  .today-list li.has-actions > span:first-child {
+    flex: 1 1 100%;
+  }
+
+  .today-list li.has-actions .today-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+
 .today-list li.more {
   justify-content: center;
   color: var(--muted);

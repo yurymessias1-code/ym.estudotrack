@@ -1869,6 +1869,20 @@ function resolveSubjectTopic(subjectSelector, topicSelector) {
   };
 }
 
+/**
+ * Jurisprudência e leis/tabelas: se um assunto novo foi digitado, cria (ou reaproveita um igual) na matéria
+ * escolhida e devolve o destino final. Sem texto digitado, devolve o que já estava selecionado.
+ * Só cria depois de a janela passar nas validações; quem chama salva o estado.
+ */
+function applyTypedTopicToEntry(inputSelector, resolved) {
+  const typed = ($(inputSelector)?.value || "").trim();
+  if (!typed) return { ok: true, subjectId: resolved.subjectId, topicId: resolved.topicId, createdTopic: false };
+  if (!resolved.subjectId) return { ok: false, error: "Escolha a matéria antes de criar um assunto novo." };
+  const applied = sessionApplyTypedTopic(resolved.subjectId, typed);
+  if (!applied.ok) return applied;
+  return { ok: true, subjectId: applied.subjectId, topicId: applied.topicId, createdTopic: Boolean(applied.createdTopic), topicName: typed };
+}
+
 function getTopicColor(topicId) {
   const topic = getTopic(topicId);
   const subject = topic ? getSubject(topic.subjectId) : null;
@@ -3321,6 +3335,8 @@ function renderSelectors() {
   });
   $("#caseSubject").disabled = subjectsDisabled;
   $("#legalMaterialSubject").disabled = subjectsDisabled;
+  $("#caseNewTopic").disabled = subjectsDisabled;
+  $("#legalMaterialNewTopic").disabled = subjectsDisabled;
   $("#topicSubject").disabled = state.subjects.length === 0;
   if ($("#competitionSubjectSelect")) $("#competitionSubjectSelect").disabled = subjectsDisabled;
   if ($("#competitionSelect")) $("#competitionSelect").disabled = state.competitions.length === 0;
@@ -6207,6 +6223,7 @@ function fillCaseForm(item, court) {
   $("#caseSubject").value = getEntrySubjectId(item);
   syncScopedTopicSelect("#caseSubject", "#caseTopic");
   $("#caseTopic").value = item.topicId || "";
+  $("#caseNewTopic").value = "";
   $("#caseDate").value = item.date || todayISO();
   $("#caseTheme").value = item.theme || "";
   $("#caseSummaryEditor").innerHTML = renderRichText(item.summary || "");
@@ -6557,6 +6574,7 @@ function fillLegalMaterialForm(item) {
   $("#legalMaterialSubject").value = getEntrySubjectId(item) || "";
   syncScopedTopicSelect("#legalMaterialSubject", "#legalMaterialTopic");
   $("#legalMaterialTopic").value = item.topicId || "";
+  $("#legalMaterialNewTopic").value = "";
   $("#legalMaterialTitle").value = item.title || "";
   $("#legalMaterialReference").value = item.reference || "";
   $("#legalMaterialSource").value = item.source || "";
@@ -6670,6 +6688,7 @@ function collectUnsavedFormDrafts() {
     type: getDraftInputValue("#legalMaterialType"),
     subjectId: getDraftInputValue("#legalMaterialSubject"),
     topicId: getDraftInputValue("#legalMaterialTopic"),
+    newTopic: getDraftInputValue("#legalMaterialNewTopic"),
     title: getDraftInputValue("#legalMaterialTitle"),
     reference: getDraftInputValue("#legalMaterialReference"),
     source: getDraftInputValue("#legalMaterialSource"),
@@ -6683,6 +6702,7 @@ function collectUnsavedFormDrafts() {
     title: getDraftInputValue("#caseTitle"),
     subjectId: getDraftInputValue("#caseSubject"),
     topicId: getDraftInputValue("#caseTopic"),
+    newTopic: getDraftInputValue("#caseNewTopic"),
     date: getDraftInputValue("#caseDate"),
     theme: getDraftInputValue("#caseTheme"),
     tags: getDraftInputValue("#caseTags"),
@@ -6786,6 +6806,7 @@ function restoreUnsavedFormDrafts() {
       restoreDraftField("#legalMaterialSubject", legal.subjectId);
       syncScopedTopicSelect("#legalMaterialSubject", "#legalMaterialTopic");
       restoreDraftField("#legalMaterialTopic", legal.topicId);
+      restoreDraftField("#legalMaterialNewTopic", legal.newTopic);
       restoreDraftField("#legalMaterialTitle", legal.title);
       restoreDraftField("#legalMaterialReference", legal.reference);
       restoreDraftField("#legalMaterialSource", legal.source);
@@ -6800,6 +6821,7 @@ function restoreUnsavedFormDrafts() {
       restoreDraftField("#caseSubject", caseDraft.subjectId);
       syncScopedTopicSelect("#caseSubject", "#caseTopic");
       restoreDraftField("#caseTopic", caseDraft.topicId);
+      restoreDraftField("#caseNewTopic", caseDraft.newTopic);
       restoreDraftField("#caseDate", caseDraft.date);
       restoreDraftField("#caseTheme", caseDraft.theme);
       restoreDraftField("#caseTags", caseDraft.tags);
@@ -8729,13 +8751,18 @@ function attachEvents() {
     const editCourt = normalizeCaseCourtValue(state.ui.activeCaseEditCourt || court);
     state.cases[court] = state.cases[court] || [];
     state.cases[editCourt] = state.cases[editCourt] || [];
-    const { subjectId, topicId } = resolveSubjectTopic("#caseSubject", "#caseTopic");
     const summary = sanitizeNoteHTML($("#caseSummaryEditor").innerHTML.trim());
     const title = $("#caseTitle").value.trim();
     if (!title || !richTextHasContent(summary)) {
       showToast("Preencha título e tese/resumo.");
       return;
     }
+    const target = applyTypedTopicToEntry("#caseNewTopic", resolveSubjectTopic("#caseSubject", "#caseTopic"));
+    if (!target.ok) {
+      showToast(target.error);
+      return;
+    }
+    const { subjectId, topicId } = target;
     const payload = normalizeCaseItem({
       id: uid(),
       subjectId,
@@ -8764,12 +8791,17 @@ function attachEvents() {
     resetCaseForm({ preserveCourt: true });
     render();
     estruturaCloseModal("case");
-    showToast(existing ? "Jurisprudência atualizada." : `Jurisprudência do ${court} salva.`);
+    showToast(`${existing ? "Jurisprudência atualizada." : `Jurisprudência do ${court} salva.`}${target.createdTopic ? ` Assunto novo criado: ${target.topicName}.` : ""}`);
   });
 
   $("#legalMaterialForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    const { subjectId, topicId } = resolveSubjectTopic("#legalMaterialSubject", "#legalMaterialTopic");
+    const target = applyTypedTopicToEntry("#legalMaterialNewTopic", resolveSubjectTopic("#legalMaterialSubject", "#legalMaterialTopic"));
+    if (!target.ok) {
+      showToast(target.error);
+      return;
+    }
+    const { subjectId, topicId } = target;
     const materialType = $("#legalMaterialType").value;
     const existing = state.legalMaterials.find((item) => item.id === state.ui.activeLegalMaterialEditId);
     const releasedImages = existing ? docImgIdsOf(existing) : [];
@@ -8796,7 +8828,7 @@ function attachEvents() {
     resetLegalMaterialForm();
     render();
     estruturaCloseModal("material");
-    showToast(existing ? `${legalMaterialTypeLabel(material.type)} atualizada.` : `${legalMaterialTypeLabel(material.type)} salva.`);
+    showToast(`${existing ? `${legalMaterialTypeLabel(material.type)} atualizada.` : `${legalMaterialTypeLabel(material.type)} salva.`}${target.createdTopic ? ` Assunto novo criado: ${target.topicName}.` : ""}`);
   });
 
   $("#legalMaterialImage").addEventListener("change", async (event) => {

@@ -177,6 +177,8 @@ O seletor **Todos | STJ | STF** mostra a contagem de cada tribunal. Julgados e m
 Cada julgado pode receber hashtags, como `#tema1199` ou `#improbidade`, e essas tags também entram na pesquisa.
 Os julgados podem ser editados depois de salvos, mantendo o texto formatado com cores rápidas, marca-texto, alinhamento, parágrafos, tabelas coladas do Word/Excel e imagens.
 Ao cadastrar jurisprudência, lei ou tabela, é possível escolher apenas a matéria e deixar o assunto em branco.
+
+Também dá para **escrever um assunto novo** na própria janela de cadastro de jurisprudência e de lei ou tabela (campo "Ou escreva um assunto novo"). Ele vale no lugar da seleção, é criado na matéria escolhida e só é criado quando o cadastro passa nas validações. Se já existir um assunto com o mesmo nome nessa matéria (sem diferenciar maiúsculas e acentos), o existente é reaproveitado, sem duplicar. Sem matéria escolhida, o site avisa e não cria nada.
 Na mesma aba, o usuário também pode cadastrar leis, tabelas de apoio e imagens/fotos, vinculando cada item a uma matéria/assunto quando quiser.
 Esses materiais possuem busca própria por texto, matéria e assunto e podem ser excluídos individualmente.
 O editor de leis, tabelas e jurisprudências permite preservar e ajustar formatação de documento oficial, com negrito, itálico, sublinhado, alinhamento, parágrafos, tabelas editáveis e cores rápidas: vermelho, verde, amarelo, azul e cor original.

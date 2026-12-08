@@ -266,6 +266,9 @@ function mergeStatesDetailed(local, remote, { preferRemoteScalars = false } = {}
   const sinceLocal = local.cycleSettings?.autoSince;
   const sinceRemote = remote.cycleSettings?.autoSince;
   if (sinceLocal && sinceRemote) out.cycleSettings.autoSince = sinceLocal < sinceRemote ? sinceLocal : sinceRemote;
+  // Estudos cuja revisão foi excluída: a lista só cresce, então une as duas (senão um aparelho "reviveria" a revisão).
+  const dismissed = [...new Set([...(local.cycleSettings?.dismissedKeys || []), ...(remote.cycleSettings?.dismissedKeys || [])])].slice(-600);
+  if (dismissed.length) out.cycleSettings.dismissedKeys = dismissed;
   out.edital = mergeObjects(local.edital, remote.edital, preferRemoteScalars);
 
   MERGE_PATHS.forEach((path) => mergeSetList(out, path, merged[mergePathKey(path)]));

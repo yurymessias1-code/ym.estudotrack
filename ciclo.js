@@ -21,6 +21,7 @@ const CYCLE_BACKFILL_DAYS = 14;
 const CYCLE_WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const CYCLE_WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const CYCLE_DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5, 6];
+const CYCLE_MAX_DISMISSED = 600;
 const CYCLE_RESULT_LABELS = { forgot: "Esqueci", hard: "Difícil", ok: "Bom", easy: "Fácil" };
 const ERROR_REASONS = {
   conhecimento: "Não sabia o conteúdo",
@@ -171,6 +172,8 @@ function normalizeCycleSettings(raw = {}) {
     backupDays: source.backupDays === 0 || source.backupDays === "0" ? 0 : cycleInt(source.backupDays, 0, 90, 7),
     studyWeekdays: normalizeStudyWeekdays(source.studyWeekdays),
     weights: normalizeWeights(source.weights),
+    // Estudos cuja revisão foi excluída de propósito: a revisão automática não recria.
+    dismissedKeys: [...new Set((Array.isArray(source.dismissedKeys) ? source.dismissedKeys : []).map((key) => String(key || "").trim()).filter(Boolean))].slice(-CYCLE_MAX_DISMISSED),
   };
 }
 
@@ -658,7 +661,7 @@ function syncAutoRevisions(options = {}) {
     group.minutes += Number(log.minutes) || 0;
     groups.set(key, group);
   });
-  const known = new Set();
+  const known = new Set(settings.dismissedKeys || []);
   state.revisions.forEach((revision) => {
     known.add(revision.originKey);
     (revision.absorbedKeys || []).forEach((key) => known.add(key));
@@ -681,6 +684,54 @@ function syncAutoRevisions(options = {}) {
       created += 1;
     });
   return created;
+}
+
+/** Lembra que estes estudos não devem mais gerar revisão automática (a pessoa excluiu a revisão de propósito). */
+function cycleDismissKeys(keys) {
+  ensureCycleState();
+  const list = [...new Set([...(state.cycleSettings.dismissedKeys || []), ...(keys || []).map((key) => String(key || "").trim()).filter(Boolean)])];
+  state.cycleSettings.dismissedKeys = list.slice(-CYCLE_MAX_DISMISSED);
+}
+
+/** Chaves de estudo que uma revisão representa (a de origem e as que ela absorveu). */
+function cycleRevisionKeys(revision) {
+  return [revision.originKey, ...(revision.absorbedKeys || [])].filter(Boolean);
+}
+
+/**
+ * Tira da fila as revisões de um assunto ou de uma matéria que foi excluído e impede que voltem:
+ * os estudos dessas revisões deixam de gerar revisão automática. As já concluídas ficam no histórico.
+ * Chame ANTES de mexer nos registros de estudo. Devolve quantas revisões saíram.
+ */
+function cycleDropRevisionsOf({ subjectId = "", topicId = "" } = {}) {
+  ensureCycleState();
+  const hits = (revision) => (topicId ? revision.topicId === topicId : revision.subjectId === subjectId);
+  const dropped = state.revisions.filter((revision) => hits(revision) && (revision.status === "pending" || !topicId));
+  const keys = dropped.flatMap(cycleRevisionKeys);
+  state.studyLogs.forEach((log) => {
+    if (!cycleIsISO(log.date)) return;
+    const matches = topicId ? log.topicId === topicId : (log.subjectId || getTopic(log.topicId)?.subjectId) === subjectId;
+    if (!matches) return;
+    // Ao excluir um assunto, o estudo passa a valer para a matéria: a chave da matéria também fica de fora.
+    if (log.topicId) keys.push(`study:${log.topicId}:${log.date}`);
+    const ownerSubject = log.subjectId || getTopic(log.topicId)?.subjectId || subjectId;
+    if (topicId && ownerSubject) keys.push(`study:${ownerSubject}:${log.date}`);
+    if (!topicId) keys.push(`study:${log.subjectId || subjectId}:${log.date}`);
+  });
+  cycleDismissKeys(keys);
+  const ids = new Set(dropped.map((revision) => revision.id));
+  state.revisions = state.revisions.filter((revision) => !ids.has(revision.id));
+  return ids.size;
+}
+
+/** Revisões pendentes cuja matéria não existe mais (sobraram de uma exclusão antiga). Função pura. */
+function cycleOrphanRevisions(revisions, subjects) {
+  return (revisions || []).filter(
+    (revision) =>
+      revision.status === "pending" &&
+      (revision.kind === "study" || revision.kind === "weak") &&
+      (revision.subjectId ? !(subjects || []).some((subject) => subject.id === revision.subjectId) : !revision.label)
+  );
 }
 
 /** Cadeia de revisão por estudo ainda aberta para o mesmo assunto (ou matéria, quando não há assunto). */
@@ -1440,11 +1491,27 @@ function renderRevisions() {
         .join("")
     : `<div class="empty-state">Nenhuma revisão pendente para hoje. Registre estudo no Pomodoro ou agende uma revisão manual.</div>`;
 
+  // Fila acumulada: repetidas, de matérias excluídas e atrasadas, com um botão para cada problema.
   const overdueCount = getDueRevisions(today).filter((revision) => revision.dueDate < today).length + getDueErrors(today).filter((entry) => entry.dueDate < today).length;
-  if (overdueCount >= CYCLE_REDISTRIBUTE_MIN) {
+  const duplicated = cycleConsolidatePlan(state.revisions);
+  const orphans = cycleOrphanRevisions(state.revisions, state.subjects);
+  const pileUp = [
+    duplicated.remove.length ? `${cyclePlural(duplicated.remove.length, "revisão repetida", "revisões repetidas")} de ${cyclePlural(duplicated.groups, "assunto", "assuntos")} (uma cadeia por dia estudado)` : "",
+    orphans.length ? `${cyclePlural(orphans.length, "revisão", "revisões")} de matérias que já não existem` : "",
+    overdueCount >= CYCLE_REDISTRIBUTE_MIN ? `${cyclePlural(overdueCount, "atrasada", "atrasadas")}` : "",
+  ].filter(Boolean);
+  if (pileUp.length) {
     $("#revisionQueue").insertAdjacentHTML(
-      "beforeend",
-      `<div class="inline-actions"><button class="button secondary" data-cycle-action="redistributeOverdue" type="button">Redistribuir ${cyclePlural(overdueCount, "atrasada", "atrasadas")} (até ${state.cycleSettings.dailyLimit} por dia)</button></div>`
+      "afterbegin",
+      `<div class="retest-box cleanup-box">
+        <p><strong>Sua fila está acumulada</strong></p>
+        <p class="muted-note">${escapeHTML(pileUp.join(" · "))}.</p>
+        <div class="inline-actions">
+          ${duplicated.remove.length ? `<button class="button secondary" data-cycle-action="consolidateRevisions" type="button">Unificar ${cyclePlural(duplicated.remove.length, "revisão repetida", "revisões repetidas")} de ${cyclePlural(duplicated.groups, "assunto", "assuntos")}</button>` : ""}
+          ${orphans.length ? `<button class="button secondary" data-cycle-action="removeOrphanRevisions" type="button">Remover ${cyclePlural(orphans.length, "revisão sem matéria", "revisões sem matéria")}</button>` : ""}
+          ${overdueCount >= CYCLE_REDISTRIBUTE_MIN ? `<button class="button secondary" data-cycle-action="redistributeOverdue" type="button">Redistribuir ${cyclePlural(overdueCount, "atrasada", "atrasadas")} (até ${state.cycleSettings.dailyLimit} por dia)</button>` : ""}
+        </div>
+      </div>`
     );
   }
 
@@ -1458,14 +1525,6 @@ function renderRevisions() {
     $("#revisionQueue").insertAdjacentHTML(
       "beforeend",
       `${queueInfo}${queue.waitingRevisions + queue.waitingErrors ? `<div class="inline-actions"><button class="mini-button" data-cycle-action="queueMore" type="button">Revisar mais 5 hoje</button></div>` : ""}${note ? `<div class="retest-box leech-box"><p><strong>${escapeHTML(note.title)}</strong></p><p style="font-weight:500">${escapeHTML(note.text)}</p></div>` : ""}`
-    );
-  }
-
-  const duplicated = cycleConsolidatePlan(state.revisions);
-  if (duplicated.remove.length) {
-    $("#revisionQueue").insertAdjacentHTML(
-      "beforeend",
-      `<div class="inline-actions"><button class="button secondary" data-cycle-action="consolidateRevisions" type="button">Unificar ${cyclePlural(duplicated.remove.length, "revisão repetida", "revisões repetidas")} de ${cyclePlural(duplicated.groups, "assunto", "assuntos")}</button></div>`
     );
   }
 
@@ -2254,10 +2313,24 @@ function handleCycleAction(button) {
   }
   if (type === "deleteRevision") {
     if (!window.confirm("Excluir esta revisão agendada? Ela não será recriada automaticamente.")) return undefined;
+    const removed = state.revisions.find((revision) => revision.id === id);
+    if (removed) cycleDismissKeys(cycleRevisionKeys(removed));
     state.revisions = state.revisions.filter((revision) => revision.id !== id);
     if (cycleUI.sessionId === id) cycleUI.sessionId = "";
     cycleRefresh();
     showToast("Revisão excluída.");
+    return undefined;
+  }
+  if (type === "removeOrphanRevisions") {
+    const orphans = cycleOrphanRevisions(state.revisions, state.subjects);
+    if (!orphans.length) return undefined;
+    if (!window.confirm(`Remover ${cyclePlural(orphans.length, "revisão", "revisões")} de matérias que não existem mais? Elas não serão recriadas.`)) return undefined;
+    cycleDismissKeys(orphans.flatMap(cycleRevisionKeys));
+    const gone = new Set(orphans.map((revision) => revision.id));
+    state.revisions = state.revisions.filter((revision) => !gone.has(revision.id));
+    if (gone.has(cycleUI.sessionId)) cycleUI.sessionId = "";
+    cycleRefresh();
+    showToast(`${cyclePlural(gone.size, "revisão removida", "revisões removidas")} da fila.`);
     return undefined;
   }
   if (type === "backfillRevisions") {
@@ -3283,6 +3356,8 @@ if (typeof module !== "undefined" && module.exports) {
     normalizeStudyWeekdays,
     cycleRedistributeOverdue,
     cycleConsolidatePlan,
+    cycleDropRevisionsOf,
+    cycleOrphanRevisions,
     errorRetestResult,
     errorStatementKey,
     errorStatementNormalize,

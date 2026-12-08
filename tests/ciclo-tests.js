@@ -1178,4 +1178,54 @@ test("já revisei: ignora revisão inexistente ou já concluída", () => {
   assert.strictEqual(ctx.cycleQuickUndoNote(), "");
 });
 
+test("revisão excluída de propósito não é recriada pela revisão automática", () => {
+  const st = freshState();
+  st.studyLogs = [log("t1", "2026-11-10"), log("t1", "2026-11-11"), log("t2", "2026-11-11")];
+  assert.strictEqual(ctx.syncAutoRevisions(), 2);
+  const gone = st.revisions.find((r) => r.topicId === "t1");
+  ctx.cycleDismissKeys(ctx.cycleRevisionKeys(gone)); // o que o botão Excluir faz
+  st.revisions = st.revisions.filter((r) => r.id !== gone.id);
+  assert.strictEqual(ctx.syncAutoRevisions(), 0, "não volta");
+  assert.strictEqual(ctx.syncAutoRevisions({ since: "2026-01-01", force: true }), 0, "nem pelo botão de criar as dos últimos dias");
+  assert.strictEqual(st.revisions.filter((r) => r.topicId === "t1").length, 0);
+  st.studyLogs.push(log("t1", "2026-11-20"));
+  assert.strictEqual(ctx.syncAutoRevisions(), 1, "estudar de novo em outro dia abre uma nova cadeia");
+});
+
+test("excluir um assunto tira as revisões dele da fila e elas não voltam na matéria", () => {
+  const st = freshState();
+  st.studyLogs = [log("t1", "2026-11-10"), log("t1", "2026-11-11"), log("t2", "2026-11-11")];
+  ctx.syncAutoRevisions();
+  assert.strictEqual(ctx.cycleDropRevisionsOf({ subjectId: "s1", topicId: "t1" }), 1);
+  // o que o app faz ao excluir o assunto: os estudos passam a valer para a matéria
+  st.topics = st.topics.filter((t) => t.id !== "t1");
+  st.studyLogs = st.studyLogs.map((l) => (l.topicId === "t1" ? { ...l, subjectId: "s1", topicId: "" } : l));
+  assert.strictEqual(ctx.syncAutoRevisions(), 0, "não reaparece como revisão da matéria");
+  assert.strictEqual(st.revisions.length, 1);
+  assert.strictEqual(st.revisions[0].topicId, "t2", "o outro assunto não foi afetado");
+});
+
+test("excluir uma matéria tira todas as revisões dela", () => {
+  const st = freshState();
+  st.studyLogs = [log("t1", "2026-11-10"), log("t2", "2026-11-11")];
+  ctx.syncAutoRevisions();
+  assert.strictEqual(ctx.cycleDropRevisionsOf({ subjectId: "s1" }), 1);
+  assert.strictEqual(JSON.stringify(st.revisions.map((r) => r.subjectId)), JSON.stringify(["s2"]));
+});
+
+test("revisões de matéria que não existe mais são detectadas, as manuais não", () => {
+  const rev = (id, extra) => ctx.normalizeRevision({ id, kind: "study", subjectId: "s1", ...extra });
+  const list = [rev("ok"), rev("orf", { subjectId: "apagada" }), rev("feita", { subjectId: "apagada", status: "done" }), rev("manual", { kind: "manual", subjectId: "", label: "Ler resumo" }), rev("vazia", { subjectId: "" })];
+  const subjects = [{ id: "s1", name: "Penal" }];
+  assert.strictEqual(JSON.stringify(ctx.cycleOrphanRevisions(list, subjects).map((r) => r.id)), JSON.stringify(["orf", "vazia"]));
+});
+
+test("lista de estudos dispensados: sem repetidos, vazios e com teto", () => {
+  const settings = ctx.normalizeCycleSettings({ dismissedKeys: ["a", "a", "", null, " b "] });
+  assert.strictEqual(JSON.stringify(settings.dismissedKeys), JSON.stringify(["a", "b"]));
+  const many = ctx.normalizeCycleSettings({ dismissedKeys: Array.from({ length: 700 }, (_, i) => `k${i}`) }).dismissedKeys;
+  assert.strictEqual(many.length, 600);
+  assert.strictEqual(many[599], "k699");
+});
+
 console.log(`ciclo-tests: ${passed} testes passaram.`);

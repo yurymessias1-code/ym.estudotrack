@@ -365,4 +365,13 @@ test("restaurar versão da conta: o que o aparelho desatualizado criou DEPOIS da
   assert.strictEqual(json(ids(m.mergeStates(other, old).subjects)), json(["a", "novo"]), "b some, o item novo fica");
 });
 
+test("estudos dispensados (revisão excluída) são unidos dos dois lados", () => {
+  const a = base();
+  const b = base();
+  a.cycleSettings = { dismissedKeys: ["study:t1:2026-11-10"] };
+  b.cycleSettings = { dismissedKeys: ["study:t2:2026-11-11", "study:t1:2026-11-10"] };
+  const out = m.mergeStates(a, b);
+  assert.strictEqual(json(out.cycleSettings.dismissedKeys.sort()), json(["study:t1:2026-11-10", "study:t2:2026-11-11"]));
+});
+
 console.log(`merge-tests: ${passed} testes passaram.`);

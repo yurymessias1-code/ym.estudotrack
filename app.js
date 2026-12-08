@@ -9553,6 +9553,7 @@ function handleAction(action) {
 
   if (type === "deleteSubject") {
     if (!window.confirm("Excluir esta matéria e seus assuntos?")) return;
+    if (typeof cycleDropRevisionsOf === "function") cycleDropRevisionsOf({ subjectId: id });
     const shouldResetSubjectForm = state.ui.activeSubjectEditId === id;
     const shouldResetTopicForm = state.topics.some((topic) => topic.subjectId === id && topic.id === state.ui.activeTopicEditId);
     if (shouldResetSubjectForm) state.ui.activeSubjectEditId = "";
@@ -9585,6 +9586,7 @@ function handleAction(action) {
     if (!window.confirm("Excluir este assunto? Os estudos, questões e flashcards vinculados serão mantidos na matéria.")) return;
     const shouldResetTopicForm = state.ui.activeTopicEditId === id;
     if (shouldResetTopicForm) state.ui.activeTopicEditId = "";
+    if (typeof cycleDropRevisionsOf === "function") cycleDropRevisionsOf({ subjectId: topic.subjectId, topicId: id });
     state.topics = state.topics.filter((topic) => topic.id !== id);
     state.questionLogs = state.questionLogs.map((log) => (log.topicId === id ? { ...log, subjectId: log.subjectId || topic.subjectId, topicId: "" } : log));
     state.studyLogs = state.studyLogs.map((log) => (log.topicId === id ? { ...log, subjectId: log.subjectId || topic.subjectId, topicId: "" } : log));

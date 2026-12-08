@@ -3672,28 +3672,6 @@ td {
   background: var(--panel);
 }
 
-.upcoming-day.heavy {
-  border-left: 3px solid var(--amber);
-}
-
-.upcoming-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-.upcoming-count {
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 800;
-}
-
-.upcoming-count.heavy {
-  color: var(--amber);
-}
-
 .upcoming-day ul {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -4592,30 +4570,6 @@ td {
 .today-list li small {
   color: var(--muted);
   font-weight: 700;
-}
-
-.today-list li .today-actions {
-  display: flex;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-/* Telas estreitas: o nome fica inteiro numa linha e os botões vêm logo abaixo, em vez de espremer o texto. */
-@media (max-width: 560px) {
-  .today-list li.has-actions {
-    flex-wrap: wrap;
-  }
-
-  .today-list li.has-actions > span:first-child {
-    flex: 1 1 100%;
-  }
-
-  .today-list li.has-actions .today-actions {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-  }
 }
 
 .today-list li.more {
@@ -5524,4 +5478,47 @@ body.modal-open {
   font: inherit;
   line-height: 1.5;
   resize: vertical;
+}
+
+/* ---------- Pomodoro: marcar revisões feitas ---------- */
+
+.session-revision {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+}
+
+.session-revision-box {
+  display: grid;
+  gap: 10px;
+}
+
+.session-revision-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.session-revision-row {
+  align-items: flex-start;
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+
+.session-revision-row input {
+  flex: none;
+  margin-top: 2px;
+}
+
+.session-revision-row small {
+  display: block;
+}
+
+.session-revision-row.is-late small {
+  color: var(--red, #b42318);
 }

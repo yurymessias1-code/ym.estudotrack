@@ -224,4 +224,23 @@ test("configuração askAtSave: ligada por padrão", () => {
   assert.strictEqual(ctx.normalizeCycleSettings({ askAtSave: false }).askAtSave, false);
 });
 
+test("revisões para marcar ao fim do foco: pendentes, janela de 14 dias e as do assunto escolhido primeiro", () => {
+  const rev = (id, dueDate, extra = {}) => ({ id, dueDate, status: "pending", subjectId: "s1", topicId: "", ...extra });
+  const list = [
+    rev("far", "2026-12-30"),
+    rev("done", "2026-12-01", { status: "done" }),
+    rev("late", "2026-12-05"),
+    rev("today", "2026-12-08"),
+    rev("soon", "2026-12-10"),
+    rev("topic", "2026-12-12", { subjectId: "s2", topicId: "t9" }),
+  ];
+  const ids = (options) => ctx.sessionRevisionOrder(list, "2026-12-08", options).map((row) => row.revision.id);
+  assert.strictEqual(json(ids()), json(["late", "today", "soon", "topic"]), "vencidas, hoje e próximas; fora da janela e concluídas ficam de fora");
+  assert.strictEqual(ids({ topicId: "t9", subjectId: "s2" })[0], "topic", "a do assunto escolhido vem primeiro");
+  assert.strictEqual(ids({ subjectId: "s2" })[0], "topic");
+  const rows = ctx.sessionRevisionOrder(list, "2026-12-08");
+  assert.strictEqual(json(rows.map((row) => row.when)), json(["atrasada 3 dias", "hoje", "em 2 dias", "em 4 dias"]));
+  assert.strictEqual(ctx.sessionRevisionOrder(list, "2026-12-08", { max: 2 }).length, 2);
+});
+
 console.log(`sessao-tests: ${passed} testes passaram.`);

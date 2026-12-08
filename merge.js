@@ -190,14 +190,6 @@ function mergeLawPlans(local, remote) {
 /** Devolve { item, from } com a versão que deve valer. Empate: a local. */
 function mergePick(path, local, remote) {
   if (path === "lawPlans") return { item: mergeLawPlans(local, remote), from: "merged" };
-  // Revisão dispensada (excluída da fila) contra a mesma ainda pendente em outro aparelho: vale a mais recente,
-  // para a exclusão se espalhar entre aparelhos sem impedir um "Desfazer" feito logo depois.
-  if (path === "revisions" && local.status !== remote.status && [local.status, remote.status].includes("dismissed") && local.status !== "done" && remote.status !== "done") {
-    const timeLocal = mergeItemTime(local);
-    const timeRemote = mergeItemTime(remote);
-    if (timeLocal !== timeRemote) return timeRemote > timeLocal ? { item: remote, from: "remote" } : { item: local, from: "local" };
-    return local.status === "dismissed" ? { item: local, from: "local" } : { item: remote, from: "remote" };
-  }
   const scoreLocal = mergeScore(path, local);
   const scoreRemote = mergeScore(path, remote);
   if (scoreLocal !== scoreRemote) return scoreRemote > scoreLocal ? { item: remote, from: "remote" } : { item: local, from: "local" };

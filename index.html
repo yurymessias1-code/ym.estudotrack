@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="assets/favicon-estudos-track.png" />
     <meta name="theme-color" content="#0f766e" />
     <link rel="manifest" href="manifest.json" />
-    <link rel="stylesheet" href="styles.css?v=20261208-dispensar-hoje" />
+    <link rel="stylesheet" href="styles.css?v=20261208-revisao" />
   </head>
   <body>
     <div class="app-shell">
@@ -2047,6 +2047,25 @@
             <input id="ssNote" type="text" maxlength="200" />
           </label>
         </div>
+        <div class="session-revision hidden" id="ssRevisionBlock">
+          <label class="checkbox-line">
+            <input id="ssIsRevision" type="checkbox" />
+            Esse tempo foi uma revisão
+          </label>
+          <div class="session-revision-box hidden" id="ssRevisionBox">
+            <p class="muted-note">Marque o que você revisou. Cada uma ganha o check e a próxima data é agendada na hora.</p>
+            <div class="session-revision-list" id="ssRevisionList"></div>
+            <label>
+              Como foi a revisão?
+              <select id="ssRevisionResult">
+                <option value="forgot">Esqueci</option>
+                <option value="hard">Difícil</option>
+                <option value="ok" selected>Bom</option>
+                <option value="easy">Fácil</option>
+              </select>
+            </label>
+          </div>
+        </div>
         <div class="inline-actions">
           <button class="button primary" type="submit">Salvar estudo</button>
           <button class="button ghost" data-cycle-action="sessionLater" type="button">Decidir depois</button>
@@ -2110,10 +2129,6 @@
                   <select id="caseTopic"></select>
                 </label>
               </div>
-              <label>
-                Ou escreva um assunto novo (vale no lugar da seleção acima; usa a matéria escolhida)
-                <input id="caseNewTopic" type="text" maxlength="120" placeholder="Ex.: Improbidade administrativa" autocomplete="off" />
-              </label>
               <label>
                 Tema ou classe
                 <input id="caseTheme" type="text" placeholder="Ex.: Tema 1199, ADI, REsp" />
@@ -2190,10 +2205,6 @@
                 <label>
                   Assunto relacionado
                   <select id="legalMaterialTopic"></select>
-                </label>
-                <label>
-                  Ou escreva um assunto novo (vale no lugar da seleção acima; usa a matéria escolhida)
-                  <input id="legalMaterialNewTopic" type="text" maxlength="120" placeholder="Ex.: Servidores públicos" autocomplete="off" />
                 </label>
                 <label>
                   Título
@@ -2395,18 +2406,18 @@
       </button>
     </nav>
 
-    <script src="supabase-config.js?v=20261208-dispensar-hoje"></script>
-    <script src="modal.js?v=20261208-dispensar-hoje"></script>
-    <script src="merge.js?v=20261208-dispensar-hoje"></script>
-    <script src="caderno.js?v=20261208-dispensar-hoje"></script>
-    <script src="ciclo.js?v=20261208-dispensar-hoje"></script>
-    <script src="hoje.js?v=20261208-dispensar-hoje"></script>
-    <script src="push.js?v=20261208-dispensar-hoje"></script>
-    <script src="sessao.js?v=20261208-dispensar-hoje"></script>
-    <script src="mesclar.js?v=20261208-dispensar-hoje"></script>
-    <script src="retencao.js?v=20261208-dispensar-hoje"></script>
-    <script src="flashcards-srs.js?v=20261208-dispensar-hoje"></script>
-    <script src="estrutura.js?v=20261208-dispensar-hoje"></script>
-    <script src="app.js?v=20261208-dispensar-hoje"></script>
+    <script src="supabase-config.js?v=20261117-sync"></script>
+    <script src="modal.js?v=20261117-sync"></script>
+    <script src="merge.js?v=20261203-jarevisei"></script>
+    <script src="caderno.js?v=20261203-jarevisei"></script>
+    <script src="ciclo.js?v=20261203-jarevisei"></script>
+    <script src="hoje.js?v=20261203-jarevisei"></script>
+    <script src="push.js?v=20261117-sync"></script>
+    <script src="sessao.js?v=20261208-revisao"></script>
+    <script src="mesclar.js?v=20261203-jarevisei"></script>
+    <script src="retencao.js?v=20261117-sync"></script>
+    <script src="flashcards-srs.js?v=20261207-srs"></script>
+    <script src="estrutura.js?v=20261207-srs"></script>
+    <script src="app.js?v=20261207-srs"></script>
   </body>
 </html>

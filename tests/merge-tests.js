@@ -365,19 +365,4 @@ test("restaurar versão da conta: o que o aparelho desatualizado criou DEPOIS da
   assert.strictEqual(json(ids(m.mergeStates(other, old).subjects)), json(["a", "novo"]), "b some, o item novo fica");
 });
 
-test("revisão excluída da fila (dispensada) em um aparelho vale no outro; desfazer posterior também", () => {
-  const a = base();
-  const b = base();
-  a.revisions = [{ id: "r1", status: "dismissed", stage: 0, history: [], updatedAt: "2026-11-16T11:00:00.000Z" }];
-  b.revisions = [{ id: "r1", status: "pending", stage: 0, history: [], updatedAt: "2026-11-16T09:00:00.000Z" }];
-  assert.strictEqual(m.mergeStates(a, b).revisions[0].status, "dismissed", "exclusão mais recente vence (A local)");
-  assert.strictEqual(m.mergeStates(b, a).revisions[0].status, "dismissed", "e na ordem inversa");
-  a.revisions[0].status = "pending";
-  a.revisions[0].updatedAt = "2026-11-16T12:00:00.000Z";
-  b.revisions[0].status = "dismissed";
-  b.revisions[0].updatedAt = "2026-11-16T11:00:00.000Z";
-  assert.strictEqual(m.mergeStates(a, b).revisions[0].status, "pending", "desfazer feito depois da exclusão vence");
-  assert.strictEqual(m.mergeStates(b, a).revisions[0].status, "pending", "nas duas ordens");
-});
-
 console.log(`merge-tests: ${passed} testes passaram.`);

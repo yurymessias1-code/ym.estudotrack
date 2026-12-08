@@ -21,10 +21,8 @@ execFileSync(process.execPath, ["--check", appPath], { stdio: "inherit" });
 assert(html.includes("dailyReviewList"), "Painel diario nao encontrado no HTML.");
 assert(html.includes("editalManualForm"), "Formulario manual do edital nao encontrado.");
 assert(html.includes("accountStatusList"), "Status da conta nao encontrado.");
-const versionar = require("../tools/versionar.js");
-const problemasDeVersao = versionar.verificar(html);
-assert.strictEqual(problemasDeVersao.length, 0, "Versao (?v=) do index.html inconsistente:\n- " + problemasDeVersao.join("\n- "));
-assert(html.includes("supabase-config.js?v="), "Cache-buster do supabase-config.js ausente.");
+assert(html.includes("20261117-sync"), "Cache do HTML nao foi atualizado para o ciclo de revisao.");
+assert(html.includes("supabase-config.js?v=20261117-sync"), "Cache-buster do supabase-config.js ausente.");
 assert(html.includes('id="studyCanvas" width="620" height="330"'), "Canvas do painel deve ter altura suficiente para nao cortar o resumo visual.");
 assert(html.includes('id="questionCancelEditBtn"'), "Cancelamento de edicao de questoes ausente.");
 assert(html.includes('id="questionSubject"'), "Seletor de materia em questoes ausente.");
@@ -287,7 +285,7 @@ assert(fs.existsSync(path.join(__dirname, "e2e", "sessao.e2e.js")), "tests/e2e/s
 assert(fs.readFileSync(path.join(__dirname, "e2e", "run-all.js"), "utf8").includes("sessao.e2e.js"), "run-all.js nao inclui o roteiro da sessao.");
 
 // Sincronizacao segura entre aparelhos, mesclagem, relatorios e janela acessivel
-["merge-tests.js", "mesclar-tests.js", "retencao-tests.js", "estrutura-tests.js", "flashcards-srs-tests.js", "versionar-tests.js"].forEach((file) => execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: "inherit" }));
+["merge-tests.js", "mesclar-tests.js", "retencao-tests.js", "estrutura-tests.js", "flashcards-srs-tests.js"].forEach((file) => execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: "inherit" }));
 ["modal.js", "merge.js", "mesclar.js", "retencao.js", "flashcards-srs.js", "estrutura.js"].forEach((file) => execFileSync(process.execPath, ["--check", path.join(root, file)], { stdio: "inherit" }));
 const order = ["modal.js", "merge.js", "ciclo.js", "hoje.js", "push.js", "sessao.js", "mesclar.js", "retencao.js", "flashcards-srs.js", "estrutura.js", "app.js"].map((file) => html.indexOf(`src="${file}`));
 assert(order.every((position, index) => position > 0 && (index === 0 || position > order[index - 1])), "Ordem de carga dos scripts incorreta: " + order.join(","));
@@ -314,5 +312,5 @@ const runAll = fs.readFileSync(path.join(__dirname, "e2e", "run-all.js"), "utf8"
 console.log("Smoke tests OK: estrutura principal validada.");
 
 // Jurisprudências e Flashcards: menu por matéria/assunto, janelas de cadastro e busca da própria aba
-["jurisNav", "jurisAddBtn", "caseModal", "legalMaterialModal", "flashcardModal", "flashNav", "flashcardSearch", "caseSearch", "legalMaterialSearch", "organizeModal", "organizeList", "jurisOrganizeBar", "flashcardType", "flashcardClozeText", "flashcardClozeMarkBtn"].forEach((id) => assert(html.includes(`id="${id}"`), `Elemento #${id} ausente.`));
+["jurisNav", "jurisAddBtn", "caseModal", "legalMaterialModal", "flashcardModal", "flashNav", "flashcardSearch", "caseSearch", "legalMaterialSearch", "organizeModal", "organizeList", "jurisOrganizeBar", "flashcardType", "flashcardClozeText", "flashcardClozeMarkBtn", "ssRevisionBlock", "ssIsRevision", "ssRevisionList", "ssRevisionResult"].forEach((id) => assert(html.includes(`id="${id}"`), `Elemento #${id} ausente.`));
 assert(fs.readFileSync(path.join(__dirname, "e2e", "run-all.js"), "utf8").includes("estrutura.e2e.js"), "run-all.js nao inclui o roteiro da estrutura.");

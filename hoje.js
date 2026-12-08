@@ -508,7 +508,7 @@ function renderToday(data) {
         ? `<ul class="today-list">${revItems
             .map((revision) => {
               const late = cycleDiffDays(revision.dueDate, data.today);
-              return `<li class="has-actions"><span>${escapeHTML(revisionLabel(revision))} <small>${revisionStageLabel(revision)}${late > 0 ? ` · atrasada ${late}d` : ""}</small></span><span class="today-actions"><button class="mini-button" data-cycle-action="quickReview" data-id="${revision.id}" type="button" title="Registra como revisada (nota Bom) e agenda a próxima">Já revisei</button><button class="mini-button bad" data-cycle-action="dismissRevision" data-id="${revision.id}" type="button" title="Tira esta revisão da fila de vez (não será recriada). Dá para desfazer logo em seguida.">Dispensar</button></span></li>`;
+              return `<li><span>${escapeHTML(revisionLabel(revision))} <small>${revisionStageLabel(revision)}${late > 0 ? ` · atrasada ${late}d` : ""}</small></span><button class="mini-button" data-cycle-action="quickReview" data-id="${revision.id}" type="button" title="Registra como revisada (nota Bom) e agenda a próxima">Já revisei</button></li>`;
             })
             .join("")}${data.rev.items.length > 4 ? `<li class="more">+ ${data.rev.items.length - 4} outras</li>` : ""}</ul>${waitNote(data.rev.waiting)}`
         : `${waitNote(data.rev.waiting)}<p class="muted-note">${data.rev.done ? "Revisões de hoje concluídas." : `Nenhuma revisão para hoje. Estude um assunto por ${state.cycleSettings.minAutoMinutes} minutos ou mais e a trilha começa sozinha.`}</p>`),

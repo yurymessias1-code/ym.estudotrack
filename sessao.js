@@ -63,6 +63,28 @@ function sessionResolveTarget({ subjects = [], topics = [], subjectId = "", topi
   return { ok: true, subjectId: resolvedSubjectId, subjectName, topicId: resolvedTopicId, topicName };
 }
 
+/**
+ * Revisões que podem ser marcadas como feitas ao terminar um foco: as pendentes que já venceram
+ * e as que vencem nos próximos dias (a pessoa pode ter adiantado). As do assunto/matéria escolhidos vêm primeiro.
+ * Pura: recebe as revisões e devolve a lista ordenada, com o texto de prazo.
+ */
+function sessionRevisionOrder(revisions, today, { subjectId = "", topicId = "", windowDays = 14, max = 15 } = {}) {
+  const day = (iso) => {
+    const [y, m, d] = String(iso).split("-").map(Number);
+    return Date.UTC(y, m - 1, d) / 86400000;
+  };
+  const rank = (revision) => (topicId && revision.topicId === topicId ? 0 : subjectId && revision.subjectId === subjectId ? 1 : 2);
+  return (revisions || [])
+    .filter((revision) => revision.status === "pending" && day(revision.dueDate) - day(today) <= windowDays)
+    .map((revision) => {
+      const diff = day(revision.dueDate) - day(today);
+      const when = diff < 0 ? `atrasada ${-diff} ${diff === -1 ? "dia" : "dias"}` : diff === 0 ? "hoje" : diff === 1 ? "amanhã" : `em ${diff} dias`;
+      return { revision, diff, when, rank: rank(revision) };
+    })
+    .sort((a, b) => a.rank - b.rank || Number(a.diff > 0) - Number(b.diff > 0) || a.diff - b.diff)
+    .slice(0, max);
+}
+
 /* ------------------------------------------------------------------ */
 /* Criação de matéria e assunto na hora                                */
 /* ------------------------------------------------------------------ */
@@ -213,6 +235,50 @@ function sessionRefreshTopics(selectedTopicId = "") {
   const valid = selectedTopicId === SESSION_NEW || topics.some((topic) => topic.id === selectedTopicId);
   $("#ssTopic").value = valid ? selectedTopicId : "";
   sessionToggleNewFields();
+  sessionRenderRevisions();
+}
+
+/* ------------------------------------------------------------------ */
+/* "Esse tempo foi uma revisão": marcar as revisões feitas              */
+/* ------------------------------------------------------------------ */
+
+function sessionCheckedRevisionIds() {
+  return $$("#ssRevisionList input[data-ss-revision]:checked").map((input) => input.value);
+}
+
+function sessionRenderRevisions() {
+  const block = $("#ssRevisionBlock");
+  const list = $("#ssRevisionList");
+  if (!block || !list || typeof sessionRevisionOrder !== "function") return;
+  const checked = new Set(sessionCheckedRevisionIds());
+  const subjectChoice = $("#ssSubject")?.value || "";
+  const topicChoice = $("#ssTopic")?.value || "";
+  const rows = sessionRevisionOrder(state.revisions, cycleToday(), {
+    subjectId: subjectChoice && subjectChoice !== SESSION_NEW ? subjectChoice : "",
+    topicId: topicChoice && topicChoice !== SESSION_NEW ? topicChoice : "",
+  });
+  block.classList.toggle("hidden", !rows.length);
+  if (!rows.length) {
+    $("#ssIsRevision").checked = false;
+    $("#ssRevisionBox").classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  list.innerHTML = rows
+    .map(
+      ({ revision, when, diff }) => `
+        <label class="checkbox-line session-revision-row ${diff < 0 ? "is-late" : ""}">
+          <input type="checkbox" data-ss-revision value="${revision.id}" ${checked.has(revision.id) ? "checked" : ""} />
+          <span>${escapeHTML(revisionLabel(revision))} <small class="muted-note">${escapeHTML(revisionStageLabel(revision))} · ${escapeHTML(when)}</small></span>
+        </label>`
+    )
+    .join("");
+}
+
+function sessionToggleRevisionBox() {
+  const on = $("#ssIsRevision").checked;
+  $("#ssRevisionBox").classList.toggle("hidden", !on);
+  if (!on) $$("#ssRevisionList input[data-ss-revision]").forEach((input) => (input.checked = false));
 }
 
 function sessionToggleNewFields() {
@@ -242,6 +308,12 @@ function sessionFillForm(item, queue) {
   $("#ssNewTopic").value = "";
   $("#ssMinutes").value = item.minutes;
   $("#ssNote").value = item.note;
+  if ($("#ssIsRevision")) {
+    $("#ssIsRevision").checked = false;
+    $("#ssRevisionBox").classList.add("hidden");
+    $("#ssRevisionResult").value = "ok";
+    sessionRenderRevisions();
+  }
   $("#sessionModalEyebrow").textContent = queue > 1 ? `Sessão 1 de ${queue}` : "Foco concluído";
   const when = item.endedAt ? new Date(item.endedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
   $("#sessionSummary").textContent = `${item.minutes} min de foco${item.cycle ? ` (ciclo ${item.cycle})` : ""} · ${formatDate(item.date)}${when ? ` às ${when}` : ""}. Diga o que você estudou para o tempo contar nos seus números.`;
@@ -305,8 +377,22 @@ function sessionSubmit() {
     showToast("Informe de 1 a 600 minutos.");
     return;
   }
-  const subjectChoice = $("#ssSubject").value;
-  const topicChoice = $("#ssTopic").value;
+  const pickedIds = $("#ssIsRevision")?.checked ? sessionCheckedRevisionIds() : [];
+  const picked = pickedIds.map((id) => state.revisions.find((revision) => revision.id === id)).filter((revision) => revision && revision.status === "pending");
+  let subjectChoice = $("#ssSubject").value;
+  let topicChoice = $("#ssTopic").value;
+  if ($("#ssIsRevision")?.checked && !picked.length) {
+    showToast("Marque qual revisão você fez, ou desmarque \"Esse tempo foi uma revisão\".");
+    return;
+  }
+  if (!subjectChoice && picked.length) {
+    // Sem matéria escolhida: usa a da primeira revisão marcada.
+    const first = picked.find((revision) => state.subjects.some((subject) => subject.id === revision.subjectId)) || picked[0];
+    if (state.subjects.some((subject) => subject.id === first.subjectId)) {
+      subjectChoice = first.subjectId;
+      topicChoice = state.topics.some((topic) => topic.id === first.topicId && topic.subjectId === first.subjectId) ? first.topicId : "";
+    }
+  }
   const target = sessionResolveTarget({
     subjects: state.subjects,
     topics: state.topics,
@@ -320,6 +406,11 @@ function sessionSubmit() {
     return;
   }
   const done = sessionCommitTarget(target);
+  // Revisões marcadas: recebem o check e a próxima data é agendada pela regra de sempre.
+  const result = $("#ssRevisionResult")?.value || "ok";
+  const reviewed = picked.map((revision) => ({ label: revisionLabel(revision), done: quickReviewRevision(revision.id, result) })).filter((entry) => entry.done);
+  let note = sessionClean($("#ssNote").value).slice(0, 200);
+  if (reviewed.length && !note) note = sessionClean(`Revisão: ${reviewed.map((entry) => entry.label).join("; ")}`).slice(0, 200);
   state.studyLogs.push({
     id: uid(),
     subjectId: done.subjectId,
@@ -328,7 +419,7 @@ function sessionSubmit() {
     minutes,
     date: item.date,
     source: item.source,
-    note: sessionClean($("#ssNote").value).slice(0, 200),
+    note,
     createdAt: new Date().toISOString(),
   });
   const rest = list.slice(1);
@@ -340,7 +431,12 @@ function sessionSubmit() {
   render();
   const label = done.topicId ? getTopicLabel(done.topicId) : getSubject(done.subjectId)?.name || "";
   const created = [done.createdSubject ? "matéria" : "", done.createdTopic ? "assunto" : ""].filter(Boolean).join(" e ");
-  showToast(`${minutes} min salvos em ${label}.${created ? ` Criamos ${created === "matéria e assunto" ? "a matéria e o assunto" : created === "matéria" ? "a matéria" : "o assunto"} para você.` : ""}${rest.length ? ` Faltam ${cyclePlural(rest.length, "sessão", "sessões")}.` : ""}`);
+  const revisionNote = reviewed.length
+    ? reviewed.length === 1
+      ? ` ${cycleRatedMessage({ ...reviewed[0].done }).replace(/^(Esqueci|Difícil|Bom|Fácil)\./, "Revisão marcada como $1.")}`
+      : ` ${reviewed.length} revisões marcadas como feitas.`
+    : "";
+  showToast(`${minutes} min salvos em ${label}.${revisionNote}${created ? ` Criamos ${created === "matéria e assunto" ? "a matéria e o assunto" : created === "matéria" ? "a matéria" : "o assunto"} para você.` : ""}${rest.length ? ` Faltam ${cyclePlural(rest.length, "sessão", "sessões")}.` : ""}`);
 }
 
 function handleSessionAction(type) {
@@ -377,7 +473,9 @@ function bindSessionEvents() {
     sessionRefreshTopics("");
     if ($("#ssSubject").value === SESSION_NEW) $("#ssNewSubject").focus();
   });
+  $("#ssIsRevision")?.addEventListener("change", sessionToggleRevisionBox);
   $("#ssTopic").addEventListener("change", () => {
+    sessionRenderRevisions();
     sessionToggleNewFields();
     if ($("#ssTopic").value === SESSION_NEW) $("#ssNewTopic").focus();
   });
@@ -395,5 +493,5 @@ function bindSessionEvents() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { sessionClean, sessionResolveTarget, sessionPendingNormalize };
+  module.exports = { sessionClean, sessionResolveTarget, sessionPendingNormalize, sessionRevisionOrder };
 }

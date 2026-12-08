@@ -189,14 +189,6 @@ test("reforço: depois de concluído, só volta com novas questões ainda fracas
   assert.strictEqual(cycleWeakCandidates({ logs: goodNew, revisions: done, today: WED, ...opts }).length, 0, "novas questões boas");
 });
 
-test("reforço: excluído da fila (dispensado) não volta sem questões novas ainda fracas", () => {
-  const dismissed = [{ kind: "weak", topicId: "t1", status: "dismissed", baseDate: "2026-11-05" }];
-  const sameLogs = [q("t1", "2026-11-04", 5, 7)];
-  assert.strictEqual(cycleWeakCandidates({ logs: sameLogs, revisions: dismissed, today: WED, ...opts }).length, 0, "sem questões novas, o reforço excluído não é recriado");
-  const badNew = [...sameLogs, q("t1", "2026-11-09", 2, 4)];
-  assert.strictEqual(cycleWeakCandidates({ logs: badNew, revisions: dismissed, today: WED, ...opts }).length, 1, "com questões novas fracas, um reforço novo pode entrar");
-});
-
 test("reforço: reforço de outro assunto não bloqueia este", () => {
   const other = [{ kind: "weak", topicId: "outro", status: "pending", baseDate: WED }];
   assert.strictEqual(cycleWeakCandidates({ logs: [q("t1", "2026-11-10", 5, 7)], revisions: other, today: WED, ...opts }).length, 1);

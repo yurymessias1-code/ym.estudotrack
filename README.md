@@ -37,6 +37,7 @@ Aplicativo web estático para controle de estudos para concursos, com:
 - **reforço automático** quando o acerto em um assunto fica baixo;
 - **lembrete semanal de backup**;
 - **menu agrupado** e, no celular, **barra inferior** com o painel **Mais**.
+- **Pomodoro que conta como revisão**: na janela "O que você estudou?" que abre ao fim do foco, marque "Esse tempo foi uma revisão", escolha quais revisões fez (as atrasadas, as de hoje e as dos próximos dias) e como foi. Cada uma ganha o check e a próxima data é agendada na hora; o tempo fica registrado na matéria/assunto da revisão.
 - **Flashcards com repetição por data**: quatro respostas (Errei, Difícil, Bom, Fácil), cada botão mostra quando o cartão volta; errar traz o cartão de volta hoje e o intervalo cresce a cada acerto. Cartões antigos (regra por contagem de cartões) são convertidos uma vez, a partir do dia em que você abrir esta versão. Cartões com **lacuna** (marque o trecho e cada lacuna vira um cartão, ótimo para lei seca) e o botão **Virar flashcard** em julgados, leis, tabelas e anotações.
 - **Jurisprudências e Flashcards** com o mesmo menu **Matérias e assuntos** do Caderno de erros, busca própria de cada aba e janelas de cadastro (botões **Adicionar jurisprudência**, **Adicionar material** e **Novo flashcard**).
 
@@ -177,8 +178,6 @@ O seletor **Todos | STJ | STF** mostra a contagem de cada tribunal. Julgados e m
 Cada julgado pode receber hashtags, como `#tema1199` ou `#improbidade`, e essas tags também entram na pesquisa.
 Os julgados podem ser editados depois de salvos, mantendo o texto formatado com cores rápidas, marca-texto, alinhamento, parágrafos, tabelas coladas do Word/Excel e imagens.
 Ao cadastrar jurisprudência, lei ou tabela, é possível escolher apenas a matéria e deixar o assunto em branco.
-
-Também dá para **escrever um assunto novo** na própria janela de cadastro de jurisprudência e de lei ou tabela (campo "Ou escreva um assunto novo"). Ele vale no lugar da seleção, é criado na matéria escolhida e só é criado quando o cadastro passa nas validações. Se já existir um assunto com o mesmo nome nessa matéria (sem diferenciar maiúsculas e acentos), o existente é reaproveitado, sem duplicar. Sem matéria escolhida, o site avisa e não cria nada.
 Na mesma aba, o usuário também pode cadastrar leis, tabelas de apoio e imagens/fotos, vinculando cada item a uma matéria/assunto quando quiser.
 Esses materiais possuem busca própria por texto, matéria e assunto e podem ser excluídos individualmente.
 O editor de leis, tabelas e jurisprudências permite preservar e ajustar formatação de documento oficial, com negrito, itálico, sublinhado, alinhamento, parágrafos, tabelas editáveis e cores rápidas: vermelho, verde, amarelo, azul e cor original.
@@ -243,8 +242,6 @@ O código fica em `ciclo.js` (carregado antes do `app.js`); os dados entram no m
 ### Revisão
 
 - Ao registrar estudo (Pomodoro, registro manual ou importação recente) com **10 minutos ou mais por assunto no dia**, o app agenda as revisões automaticamente. Só vale para estudos feitos a partir do primeiro acesso a esta versão; use **Gerar revisões dos últimos 14 dias** para trazer o que ficou para trás.
-- **Excluir uma revisão da fila:** o botão **Excluir** da aba Revisão (com confirmação) e o botão **Dispensar** do cartão Revisões da tela Hoje (sem confirmação, porque o Desfazer aparece logo em seguida) dispensam a revisão de vez. Ela some de Revisão, de Hoje, da agenda e dos lembretes e **não é recriada**, nem ao redesenhar a tela nem ao recarregar ou sincronizar com outro aparelho. Logo depois de excluir aparece **Desfazer**. Por baixo, o registro fica guardado como "dispensada" (só para a criação automática lembrar da origem); revisões manuais saem de vez. Um reforço por acerto baixo que você excluiu só volta se você resolver novas questões ainda fracas daquele assunto. Estudar o mesmo assunto de novo em outro dia abre uma cadeia nova, porque é um estudo novo.
-- **Carga dos próximos dias:** em **Próximas**, cada dia mostra quantos itens caem nele (revisões e erros do caderno juntos) e é destacado quando passa do limite diário.
 - Intervalos padrão entre revisões: **1, 7, 30 e 60 dias** (editáveis em **Ajustes**). Também dá para agendar revisões à mão.
 - O **modo revisão ativa** primeiro pede para você lembrar o assunto sem olhar nada (o texto fica no histórico) e só depois mostra o que você tem sobre ele: flashcards, erros abertos, leis e julgados cadastrados e a precisão em questões.
 - Você avalia a lembrança: **Esqueci** (volta ao início), **Difícil** (repete a etapa com metade do intervalo), **Bom** (próxima etapa) ou **Fácil** (próxima etapa com intervalo 50% maior). Cada botão mostra quando a revisão volta.
@@ -366,7 +363,6 @@ node tests/sessao-tests.js    # janela "O que você estudou?": criação de mat�
 node tests/merge-tests.js     # junção de estados entre aparelhos: coleções, exclusões (lápides), convergência
 node tests/mesclar-tests.js   # mesclar assuntos e matérias, com desfazer
 node tests/retencao-tests.js  # sequência, mapa de dias, aderência, retenção, carga e erros
-node tests/versionar-tests.js  # versão única (?v=) dos arquivos do index.html
 node tests/caderno-tests.js    # menu por matéria/assunto, filtros, agrupamento, anotações, ids de prints e redução de imagens
 npm install && npx playwright install chromium    # uma vez, para os testes no navegador
 npm run test:e2e              # roteiros no Chromium: ciclo, caderno de erros (colar print, menu, persistência), prints na nuvem (outro aparelho, exclusão, fila offline, backup), lembretes, Hoje, janela de sessão (e foco preso), sincronização
@@ -374,18 +370,6 @@ npm run test:e2e              # roteiros no Chromium: ciclo, caderno de erros (c
 ```
 
 Os testes de `push-tests.js` executam o `index.ts` da função de verdade (com Supabase e web-push simulados), e os de navegador sobem um servidor estático próprio. Não precisam de rede nem de conta.
-
-### Versão dos arquivos (cache do navegador)
-
-Cada script e estilo do `index.html` termina em `?v=...`; o navegador só baixa de novo um arquivo quando esse valor muda. Para não esquecer nenhum, o projeto usa **uma versão única** para todos:
-
-```
-npm run versao                       # nova versão com data e hora, ex.: 20261207-1530
-npm run versao -- excluir-revisao    # data de hoje + um rótulo, ex.: 20261207-excluir-revisao
-npm run versao:verificar             # só confere (os testes também conferem)
-```
-
-Rode `npm run versao` sempre que alterar qualquer `.js` ou o `styles.css`, antes de publicar. Se alguém esquecer e deixar versões diferentes, `npm test` falha apontando o problema.
 
 ### Testes automáticos no GitHub
 

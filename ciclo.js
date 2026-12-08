@@ -42,7 +42,6 @@ const cycleUI = {
   errorPrefill: null,
   errorForceMerge: "",
   quickUndo: null,
-  dismissUndo: null,
   errorRetest: { id: "", open: false },
   errorFilters: { search: "", subject: "", topic: "", reason: "", status: "all" },
   errorFormOpen: false,
@@ -190,8 +189,7 @@ function normalizeRevision(item = {}) {
     baseDate: cycleIsISO(item.baseDate) ? item.baseDate : cycleToday(),
     stage: cycleInt(item.stage, 0, 20, 0),
     dueDate: cycleIsISO(item.dueDate) ? item.dueDate : cycleToday(),
-    // "dismissed" = excluída da fila de propósito: o registro fica só para o site lembrar que ela não deve ser recriada.
-    status: item.status === "done" ? "done" : item.status === "dismissed" ? "dismissed" : "pending",
+    status: item.status === "done" ? "done" : "pending",
     lawPlanId: cycleText(item.lawPlanId),
     lawFromWork: Number.isFinite(Number(item.lawFromWork)) && item.lawFromWork !== null && item.lawFromWork !== "" ? Number(item.lawFromWork) : null,
     lawToWork: Number.isFinite(Number(item.lawToWork)) && item.lawToWork !== null && item.lawToWork !== "" ? Number(item.lawToWork) : null,
@@ -764,36 +762,6 @@ function revisionStageLabel(revision) {
   return `R${Math.min(revision.stage + 1, total)}/${total}`;
 }
 
-/**
- * Exclui uma revisão da fila sem apagar o registro: ela passa a "dismissed" e continua guardando a origem
- * (originKey/absorbedKeys). Assim a criação automática (estudo, reforço por acerto baixo, lei seca) sabe que
- * aquela revisão já existiu e foi dispensada, e não a recria. Revisões manuais não têm origem para recriar:
- * saem de vez. Devolve { removed, label } ou null se a revisão não existe.
- */
-function dismissRevision(id) {
-  const revision = state.revisions.find((item) => item.id === id);
-  if (!revision) return null;
-  const label = revisionLabel(revision);
-  const manual = revision.kind === "manual" || String(revision.originKey || "").startsWith("manual:") || !revision.originKey;
-  if (manual) {
-    state.revisions = state.revisions.filter((item) => item.id !== id);
-    return { removed: true, label, id };
-  }
-  revision.status = "dismissed";
-  revision.updatedAt = new Date().toISOString();
-  return { removed: false, label, id };
-}
-
-/** Desfaz a última exclusão: a revisão volta para a fila com as mesmas datas. */
-function undoDismissRevision(undo) {
-  if (!undo) return false;
-  const revision = state.revisions.find((item) => item.id === undo.id);
-  if (!revision || revision.status !== "dismissed") return false;
-  revision.status = "pending";
-  revision.updatedAt = new Date().toISOString();
-  return true;
-}
-
 function getDueRevisions(today = cycleToday()) {
   return state.revisions
     .filter((revision) => revision.status === "pending" && revision.dueDate <= today)
@@ -996,13 +964,6 @@ function cycleUndoQuickReview() {
 
 /** Linha "X marcada como revisada. Desfazer" (ou ""): aparece na aba Revisão e no cartão da aba Hoje. */
 function cycleQuickUndoNote() {
-  const dismissed = cycleUI.dismissUndo;
-  if (dismissed) {
-    const gone = state.revisions.find((item) => item.id === dismissed.id);
-    if (gone && gone.status === "dismissed") {
-      return `<p class="muted-note">${escapeHTML(dismissed.label)} excluída da fila. <button class="mini-button" data-cycle-action="undoDismiss" type="button">Desfazer</button></p>`;
-    }
-  }
   const undo = cycleUI.quickUndo;
   if (!undo) return "";
   const revision = state.revisions.find((item) => item.id === undo.id);
@@ -1622,17 +1583,6 @@ function cycleExcerpt(text, max = 120) {
   return clean.length > max ? `${clean.slice(0, max - 1).trim()}…` : clean;
 }
 
-/**
- * Quanto cai num dia futuro: revisões pendentes + erros do caderno (o limite diário vale para os dois juntos).
- * "heavy" avisa que o dia passa do limite, para dar tempo de espalhar antes de acumular.
- */
-function cycleDayLoad(date, revisions, errors, limit) {
-  const revCount = revisions.filter((revision) => revision.status === "pending" && revision.dueDate === date).length;
-  const errCount = errors.filter((entry) => !entry.mastered && entry.dueDate === date).length;
-  const total = revCount + errCount;
-  return { revisions: revCount, errors: errCount, total, heavy: Boolean(limit) && total > limit };
-}
-
 function renderRevisionUpcoming(pending, today) {
   const container = $("#revisionUpcoming");
   const horizon = cycleAddDays(today, 14);
@@ -1652,18 +1602,11 @@ function renderRevisionUpcoming(pending, today) {
   container.innerHTML =
     [...groups.entries()]
       .map(
-        ([date, list]) => {
-          const load = cycleDayLoad(date, pending, state.errorNotebook, state.cycleSettings.dailyLimit);
-          const count = `${cyclePlural(load.total, "item", "itens")}${load.errors ? ` (${cyclePlural(load.errors, "erro", "erros")})` : ""}${load.heavy ? ` · acima do limite de ${state.cycleSettings.dailyLimit} por dia` : ""}`;
-          return `
-          <div class="upcoming-day${load.heavy ? " heavy" : ""}">
-            <div class="upcoming-head">
-              <strong>${escapeHTML(cycleWeekdayShort(date))}, ${formatDate(date)}</strong>
-              <span class="upcoming-count${load.heavy ? " heavy" : ""}">${escapeHTML(count)}</span>
-            </div>
+        ([date, list]) => `
+          <div class="upcoming-day">
+            <strong>${escapeHTML(cycleWeekdayShort(date))}, ${formatDate(date)}</strong>
             <ul>${list.map((revision) => `<li>${escapeHTML(revisionLabel(revision))} <small>${revisionStageLabel(revision)}</small></li>`).join("")}</ul>
-          </div>`;
-        }
+          </div>`
       )
       .join("") + (later > 0 ? `<p class="muted-note">+ ${later} ${later === 1 ? "revisão" : "revisões"} depois dos próximos 14 dias.</p>` : "");
   if (!shown.length) {
@@ -2309,22 +2252,12 @@ function handleCycleAction(button) {
     showToast("Revisão encerrada.");
     return undefined;
   }
-  if (type === "deleteRevision" || type === "dismissRevision") {
-    // Na aba Revisão pede confirmação; na tela Hoje ("Dispensar") não, porque o aviso com Desfazer aparece logo em seguida.
-    if (type === "deleteRevision" && !window.confirm("Excluir esta revisão da fila? O site entende que ela não será feita e não a recria.")) return undefined;
-    const dismissed = dismissRevision(id);
-    if (!dismissed) return undefined;
-    cycleUI.dismissUndo = dismissed.removed ? null : dismissed;
+  if (type === "deleteRevision") {
+    if (!window.confirm("Excluir esta revisão agendada? Ela não será recriada automaticamente.")) return undefined;
+    state.revisions = state.revisions.filter((revision) => revision.id !== id);
     if (cycleUI.sessionId === id) cycleUI.sessionId = "";
     cycleRefresh();
-    showToast("Revisão excluída da fila.");
-    return undefined;
-  }
-  if (type === "undoDismiss") {
-    const restored = undoDismissRevision(cycleUI.dismissUndo);
-    cycleUI.dismissUndo = null;
-    cycleRefresh();
-    showToast(restored ? "Revisão de volta na fila." : "Não deu para desfazer: a revisão mudou desde então.");
+    showToast("Revisão excluída.");
     return undefined;
   }
   if (type === "backfillRevisions") {
@@ -3370,9 +3303,6 @@ if (typeof module !== "undefined" && module.exports) {
     cycleObjectiveGrade,
     quickReviewRevision,
     cycleUndoQuickReview,
-    dismissRevision,
-    undoDismissRevision,
-    cycleDayLoad,
     cycleQuickUndoNote,
     cycleRatedMessage,
     cycleSuggestResult,

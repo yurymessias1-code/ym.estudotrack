@@ -64,6 +64,33 @@ function sessionResolveTarget({ subjects = [], topics = [], subjectId = "", topi
 }
 
 /**
+ * Onde o tempo de um foco "de revisão" é registrado: na matéria/assunto das próprias revisões marcadas
+ * (um destino por assunto distinto; revisão sem matéria válida fica de fora). Função pura.
+ */
+function sessionRevisionTargets(picked, subjects, topics) {
+  const targets = new Map();
+  (picked || []).forEach((revision) => {
+    if (!(subjects || []).some((subject) => subject.id === revision.subjectId)) return;
+    const topicOk = revision.topicId && (topics || []).some((topic) => topic.id === revision.topicId && topic.subjectId === revision.subjectId);
+    const topicId = topicOk ? revision.topicId : "";
+    const key = `${revision.subjectId}|${topicId}`;
+    const entry = targets.get(key) || { subjectId: revision.subjectId, topicId, revisions: [] };
+    entry.revisions.push(revision);
+    targets.set(key, entry);
+  });
+  return [...targets.values()];
+}
+
+/** Divide os minutos entre N destinos sem perder nenhum: o resto vai para os primeiros; destinos sem minuto saem. */
+function sessionSplitMinutes(total, count) {
+  const minutes = Math.max(0, Math.round(Number(total) || 0));
+  if (!count) return [];
+  const base = Math.floor(minutes / count);
+  const rest = minutes - base * count;
+  return Array.from({ length: count }, (_, index) => base + (index < rest ? 1 : 0)).filter((value) => value > 0);
+}
+
+/**
  * Revisões que podem ser marcadas como feitas ao terminar um foco: as pendentes que já venceram
  * e as que vencem nos próximos dias (a pessoa pode ter adiantado). As do assunto/matéria escolhidos vêm primeiro.
  * Pura: recebe as revisões e devolve a lista ordenada, com o texto de prazo.
@@ -273,12 +300,25 @@ function sessionRenderRevisions() {
         </label>`
     )
     .join("");
+  sessionRenderRevisionTarget();
+}
+
+/** Mostra onde o tempo será registrado, conforme as revisões marcadas. */
+function sessionRenderRevisionTarget() {
+  const hint = $("#ssRevisionTarget");
+  if (!hint) return;
+  const picked = sessionCheckedRevisionIds().map((id) => state.revisions.find((revision) => revision.id === id)).filter(Boolean);
+  const targets = sessionRevisionTargets(picked, state.subjects, state.topics);
+  hint.textContent = targets.length
+    ? `O tempo será registrado em: ${targets.map((target) => (target.topicId ? getTopicLabel(target.topicId) : getSubject(target.subjectId)?.name || "")).join(" e ")}. Essa revisão não gera outra revisão amanhã.`
+    : "O tempo será registrado na matéria e no assunto das revisões que você marcar.";
 }
 
 function sessionToggleRevisionBox() {
   const on = $("#ssIsRevision").checked;
   $("#ssRevisionBox").classList.toggle("hidden", !on);
   if (!on) $$("#ssRevisionList input[data-ss-revision]").forEach((input) => (input.checked = false));
+  sessionRenderRevisionTarget();
 }
 
 function sessionToggleNewFields() {
@@ -385,43 +425,41 @@ function sessionSubmit() {
     showToast("Marque qual revisão você fez, ou desmarque \"Esse tempo foi uma revisão\".");
     return;
   }
-  if (!subjectChoice && picked.length) {
-    // Sem matéria escolhida: usa a da primeira revisão marcada.
-    const first = picked.find((revision) => state.subjects.some((subject) => subject.id === revision.subjectId)) || picked[0];
-    if (state.subjects.some((subject) => subject.id === first.subjectId)) {
-      subjectChoice = first.subjectId;
-      topicChoice = state.topics.some((topic) => topic.id === first.topicId && topic.subjectId === first.subjectId) ? first.topicId : "";
+  // Foco de revisão: o tempo vai para a matéria/assunto das revisões marcadas (o app entende o que foi estudado).
+  const revisionTargets = sessionRevisionTargets(picked, state.subjects, state.topics);
+  let done = null;
+  if (!revisionTargets.length) {
+    const target = sessionResolveTarget({
+      subjects: state.subjects,
+      topics: state.topics,
+      subjectId: subjectChoice,
+      topicId: topicChoice,
+      newSubjectName: subjectChoice === SESSION_NEW ? $("#ssNewSubject").value : "",
+      newTopicName: topicChoice === SESSION_NEW ? $("#ssNewTopic").value : "",
+    });
+    if (!target.ok) {
+      showToast(target.error);
+      return;
     }
+    done = sessionCommitTarget(target);
   }
-  const target = sessionResolveTarget({
-    subjects: state.subjects,
-    topics: state.topics,
-    subjectId: subjectChoice,
-    topicId: topicChoice,
-    newSubjectName: subjectChoice === SESSION_NEW ? $("#ssNewSubject").value : "",
-    newTopicName: topicChoice === SESSION_NEW ? $("#ssNewTopic").value : "",
-  });
-  if (!target.ok) {
-    showToast(target.error);
-    return;
-  }
-  const done = sessionCommitTarget(target);
   // Revisões marcadas: recebem o check e a próxima data é agendada pela regra de sempre.
   const result = $("#ssRevisionResult")?.value || "ok";
-  const reviewed = picked.map((revision) => ({ label: revisionLabel(revision), done: quickReviewRevision(revision.id, result) })).filter((entry) => entry.done);
+  const reviewed = picked.map((revision) => ({ revision, label: revisionLabel(revision), done: quickReviewRevision(revision.id, result) })).filter((entry) => entry.done);
   let note = sessionClean($("#ssNote").value).slice(0, 200);
   if (reviewed.length && !note) note = sessionClean(`Revisão: ${reviewed.map((entry) => entry.label).join("; ")}`).slice(0, 200);
-  state.studyLogs.push({
-    id: uid(),
-    subjectId: done.subjectId,
-    topicId: done.topicId,
-    competitionId: item.competitionId,
-    minutes,
-    date: item.date,
-    source: item.source,
-    note,
-    createdAt: new Date().toISOString(),
-  });
+  const baseLog = { competitionId: item.competitionId, date: item.date, source: item.source, note, createdAt: new Date().toISOString() };
+  const reviewedIds = reviewed.map((entry) => entry.revision.id);
+  if (revisionTargets.length) {
+    const shares = sessionSplitMinutes(minutes, revisionTargets.length);
+    revisionTargets.slice(0, shares.length).forEach((target, index) => {
+      // revision: true => este estudo é revisão e NÃO abre uma nova cadeia de revisão no dia seguinte.
+      state.studyLogs.push({ id: uid(), subjectId: target.subjectId, topicId: target.topicId, minutes: shares[index], ...baseLog, revision: true, revisionIds: reviewedIds });
+    });
+    done = { subjectId: revisionTargets[0].subjectId, topicId: revisionTargets[0].topicId, createdSubject: false, createdTopic: false };
+  } else {
+    state.studyLogs.push({ id: uid(), subjectId: done.subjectId, topicId: done.topicId, minutes, ...baseLog, ...(reviewed.length ? { revision: true, revisionIds: reviewedIds } : {}) });
+  }
   const rest = list.slice(1);
   sessionPendingWrite(rest);
   cycleUI.sessionLast = { subjectId: done.subjectId, topicId: done.topicId };
@@ -429,7 +467,7 @@ function sessionSubmit() {
   if (!rest.length) cycleUI.sessionModalOpen = false;
   saveState();
   render();
-  const label = done.topicId ? getTopicLabel(done.topicId) : getSubject(done.subjectId)?.name || "";
+  const label = revisionTargets.length > 1 ? `${revisionTargets.length} assuntos` : done.topicId ? getTopicLabel(done.topicId) : getSubject(done.subjectId)?.name || "";
   const created = [done.createdSubject ? "matéria" : "", done.createdTopic ? "assunto" : ""].filter(Boolean).join(" e ");
   const revisionNote = reviewed.length
     ? reviewed.length === 1
@@ -474,6 +512,7 @@ function bindSessionEvents() {
     if ($("#ssSubject").value === SESSION_NEW) $("#ssNewSubject").focus();
   });
   $("#ssIsRevision")?.addEventListener("change", sessionToggleRevisionBox);
+  $("#ssRevisionList")?.addEventListener("change", sessionRenderRevisionTarget);
   $("#ssTopic").addEventListener("change", () => {
     sessionRenderRevisions();
     sessionToggleNewFields();
@@ -493,5 +532,5 @@ function bindSessionEvents() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { sessionClean, sessionResolveTarget, sessionPendingNormalize, sessionRevisionOrder };
+  module.exports = { sessionClean, sessionResolveTarget, sessionPendingNormalize, sessionRevisionOrder, sessionRevisionTargets, sessionSplitMinutes };
 }

@@ -84,9 +84,34 @@ const BASE = process.env.BASE_URL;
   assert(after.log.note.startsWith("Revisão: "), "o tempo ficou registrado como revisão");
   assert((await page.textContent("#toast")).includes("2 revisões marcadas"));
 
+  assert.strictEqual(after.log.revision, true, "o estudo fica marcado como revisão");
+  assert(await page.locator("#toast").textContent().then((t) => t.includes("Legitima defesa")), "o aviso diz onde o tempo foi registrado");
+
+  // não abre revisão nova no dia seguinte: nem agora, nem com a data avançada
+  const created = await page.evaluate(() => { const before = state.revisions.length; syncAutoRevisions({ since: "2020-01-01", force: true }); return state.revisions.length - before; });
+  assert.strictEqual(created, 0, "o tempo de revisão não gera outra cadeia");
+
   // r1 e r2 saem da fila de hoje; r3 continua
   const queue = await page.evaluate(() => getDueRevisions().map((r) => r.id));
   assert.deepStrictEqual(queue, ["r3"]);
+
+  // dois assuntos de matérias diferentes no mesmo foco: o tempo é dividido e cada um fica na sua matéria
+  await page.evaluate(() => {
+    state.revisions.push(normalizeRevision({ id: "r4", kind: "study", subjectId: "sj1", topicId: "tp1", dueDate: cycleToday(), stage: 0, status: "pending" }));
+    saveState();
+  });
+  await finishFocus("f2");
+  await page.check("#ssIsRevision");
+  await page.locator('#ssRevisionList input[value="r3"]').check();
+  await page.locator('#ssRevisionList input[value="r4"]').check();
+  const hint = await page.textContent("#ssRevisionTarget");
+  assert(hint.includes("Contratos") && hint.includes("Legitima defesa") && hint.includes("amanhã"), "o aviso lista os destinos: " + hint);
+  const logsBefore = await page.evaluate(() => state.studyLogs.length);
+  await page.click('#sessionForm button[type="submit"]');
+  const split = await page.evaluate((n) => state.studyLogs.slice(n).map((l) => [l.subjectId, l.topicId, l.minutes, l.revision === true]), logsBefore);
+  assert.deepStrictEqual(split.map(([subject, topic]) => `${subject}/${topic}`).sort(), ["sj1/tp1", "sj2/tp2"], "cada assunto na sua matéria");
+  assert.deepStrictEqual(split.map((row) => row[2]).sort(), [12, 13], "25 min divididos entre os dois assuntos, sem perder nenhum");
+  assert(split.every((row) => row[3] === true));
 
   assert.deepStrictEqual(errors, [], "erros no console: " + errors.join(" | "));
   await browser.close();

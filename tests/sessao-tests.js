@@ -243,4 +243,21 @@ test("revisões para marcar ao fim do foco: pendentes, janela de 14 dias e as do
   assert.strictEqual(ctx.sessionRevisionOrder(list, "2026-12-08", { max: 2 }).length, 2);
 });
 
+test("foco de revisão: o tempo vai para a matéria/assunto das revisões marcadas", () => {
+  const subjects = [{ id: "s1" }, { id: "s2" }];
+  const topics = [{ id: "t1", subjectId: "s1" }, { id: "t2", subjectId: "s2" }];
+  const rev = (id, subjectId, topicId = "") => ({ id, subjectId, topicId });
+  const targets = ctx.sessionRevisionTargets([rev("a", "s1", "t1"), rev("b", "s1", "t1"), rev("c", "s2", "t2"), rev("d", "apagada"), rev("e", "s2", "t1")], subjects, topics);
+  assert.strictEqual(json(targets.map((t) => [t.subjectId, t.topicId, t.revisions.length])), json([["s1", "t1", 2], ["s2", "t2", 1], ["s2", "", 1]]), "um destino por assunto; matéria inexistente sai; assunto de outra matéria é ignorado");
+  assert.strictEqual(json(ctx.sessionRevisionTargets([], subjects, topics)), "[]");
+});
+
+test("divisão dos minutos entre destinos não perde nenhum", () => {
+  assert.strictEqual(json(ctx.sessionSplitMinutes(25, 1)), json([25]));
+  assert.strictEqual(json(ctx.sessionSplitMinutes(25, 2)), json([13, 12]));
+  assert.strictEqual(json(ctx.sessionSplitMinutes(25, 3)), json([9, 8, 8]));
+  assert.strictEqual(json(ctx.sessionSplitMinutes(2, 3)), json([1, 1]), "sem minuto para todos: os primeiros ficam");
+  assert.strictEqual(json(ctx.sessionSplitMinutes(0, 2)), "[]");
+});
+
 console.log(`sessao-tests: ${passed} testes passaram.`);

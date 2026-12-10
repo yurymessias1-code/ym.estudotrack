@@ -652,6 +652,8 @@ function syncAutoRevisions(options = {}) {
   const groups = new Map();
   state.studyLogs.forEach((log) => {
     if (!cycleIsISO(log.date) || log.date < since) return;
+    // Tempo que a pessoa marcou como revisão (Pomodoro) não abre outra cadeia de revisão no dia seguinte.
+    if (cycleLogIsRevision(log)) return;
     const topic = log.topicId ? getTopic(log.topicId) : null;
     const subjectId = topic?.subjectId || log.subjectId || "";
     if (!subjectId || !getSubject(subjectId)) return;
@@ -684,6 +686,11 @@ function syncAutoRevisions(options = {}) {
       created += 1;
     });
   return created;
+}
+
+/** Estudo registrado como revisão (marcado no Pomodoro; os feitos antes da marcação existir levam "Revisão:" na observação). */
+function cycleLogIsRevision(log) {
+  return log.revision === true || /^Revisão:/.test(String(log.note || ""));
 }
 
 /** Lembra que estes estudos não devem mais gerar revisão automática (a pessoa excluiu a revisão de propósito). */

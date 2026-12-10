@@ -1228,4 +1228,19 @@ test("lista de estudos dispensados: sem repetidos, vazios e com teto", () => {
   assert.strictEqual(many[599], "k699");
 });
 
+test("foco marcado como revisão não abre revisão automática (nem os feitos antes, com \"Revisão:\" na observação)", () => {
+  const st = freshState();
+  st.studyLogs = [
+    { ...log("t1", "2026-11-10"), revision: true },
+    { ...log("t2", "2026-11-11"), note: "Revisão: Crase" },
+    log("t1", "2026-11-12"),
+  ];
+  assert.strictEqual(ctx.syncAutoRevisions(), 1, "só o estudo comum conta");
+  assert.strictEqual(JSON.stringify(st.revisions.map((r) => r.originKey)), JSON.stringify(["study:t1:2026-11-12"]));
+  // revisão concluída (última etapa) + foco de revisão no dia seguinte: nada novo na fila
+  st.revisions.forEach((r) => (r.status = "done"));
+  st.studyLogs.push({ ...log("t1", "2026-11-20"), revision: true });
+  assert.strictEqual(ctx.syncAutoRevisions(), 0);
+});
+
 console.log(`ciclo-tests: ${passed} testes passaram.`);

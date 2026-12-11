@@ -5522,3 +5522,86 @@ body.modal-open {
 .session-revision-row.is-late small {
   color: var(--red, #b42318);
 }
+
+/* ---------- Hoje: horas estudadas no topo; Relatórios: ir para a data ---------- */
+
+.today-studied {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+
+.today-studied-main {
+  display: grid;
+  gap: 2px;
+}
+
+.today-studied-main strong {
+  font-size: 2rem;
+  line-height: 1.1;
+  letter-spacing: 0;
+}
+
+.today-studied-detail {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.today-studied-subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.today-studied-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-soft);
+  font-size: 0.85rem;
+}
+
+.today-studied-chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dot, #64748b);
+}
+
+.report-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.report-custom-presets {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+
+.report-custom-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .today-studied {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .today-studied-main strong {
+    font-size: 1.6rem;
+  }
+}

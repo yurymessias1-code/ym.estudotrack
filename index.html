@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="assets/favicon-estudos-track.png" />
     <meta name="theme-color" content="#0f766e" />
     <link rel="manifest" href="manifest.json" />
-    <link rel="stylesheet" href="styles.css?v=20261208-revisao" />
+    <link rel="stylesheet" href="styles.css?v=20261211-relatorio" />
   </head>
   <body>
     <div class="app-shell">
@@ -509,6 +509,22 @@
         </section>
 
         <section class="view active" id="hoje" aria-labelledby="hojeTitle">
+          <div class="panel today-studied" id="todayStudied" aria-live="polite">
+            <div class="today-studied-main">
+              <p class="eyebrow">Estudado hoje</p>
+              <strong id="todayStudiedTime">0min</strong>
+              <small id="todayStudiedSessions"></small>
+            </div>
+            <div class="today-studied-detail">
+              <div class="today-studied-goal hidden" id="todayStudiedGoal">
+                <div class="progress-track"><div class="progress-fill" id="todayStudiedBar" style="--progress: 0%"></div></div>
+                <small id="todayStudiedGoalText"></small>
+              </div>
+              <div class="today-studied-subjects" id="todayStudiedSubjects"></div>
+              <small class="muted-note hidden" id="todayStudiedPending"></small>
+            </div>
+          </div>
+
           <div class="panel today-hero">
             <div class="today-hero-text">
               <p class="eyebrow" id="todayDate"></p>
@@ -1937,6 +1953,14 @@
               <span id="reportCompetitionHint">Mostrando todo o histórico do período.</span>
             </div>
 
+            <div class="report-jump-row">
+              <label>
+                Ir para a data
+                <input id="reportJumpDate" type="date" />
+              </label>
+              <button class="button secondary" id="reportTodayBtn" type="button">Voltar para hoje</button>
+            </div>
+
             <div class="report-stage">
               <button class="report-nav-button" data-report-shift="-1" type="button" aria-label="Período anterior">◀</button>
               <div class="report-chart-card">
@@ -1961,6 +1985,12 @@
                 <input id="reportCustomEnd" type="date" />
               </label>
               <button class="button secondary" type="submit">Aplicar período</button>
+              <div class="report-custom-presets" aria-label="Atalhos de período">
+                <button class="mini-button" data-report-preset="7" type="button">Últimos 7 dias</button>
+                <button class="mini-button" data-report-preset="30" type="button">Últimos 30 dias</button>
+                <button class="mini-button" data-report-preset="90" type="button">Últimos 90 dias</button>
+              </div>
+              <p class="muted-note report-custom-hint">As datas valem assim que você escolhe; não precisa clicar em Aplicar.</p>
             </form>
 
             <div class="segmented report-range-segments" aria-label="Período do relatório">
@@ -2412,13 +2442,13 @@
     <script src="merge.js?v=20261209-fila"></script>
     <script src="caderno.js?v=20261203-jarevisei"></script>
     <script src="ciclo.js?v=20261210-revisao2"></script>
-    <script src="hoje.js?v=20261203-jarevisei"></script>
+    <script src="hoje.js?v=20261211-relatorio"></script>
     <script src="push.js?v=20261117-sync"></script>
     <script src="sessao.js?v=20261210-revisao2"></script>
     <script src="mesclar.js?v=20261203-jarevisei"></script>
     <script src="retencao.js?v=20261117-sync"></script>
     <script src="flashcards-srs.js?v=20261207-srs"></script>
     <script src="estrutura.js?v=20261207-srs"></script>
-    <script src="app.js?v=20261209-fila"></script>
+    <script src="app.js?v=20261211-relatorio"></script>
   </body>
 </html>

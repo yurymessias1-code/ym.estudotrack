@@ -250,9 +250,11 @@ const URL_ = process.env.BASE_URL;
   const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.strictEqual(hasOverflow, 0, "sem rolagem horizontal");
   // o conteúdo aparece logo no topo (antes ficava ~1500px abaixo do menu)
-  const heroTop = await page.evaluate(() => document.querySelector("#hoje .today-hero").getBoundingClientRect().top);
-  console.log("topo da tela Hoje no celular (px):", Math.round(heroTop));
-  assert(heroTop < 320, "conteúdo deve começar no topo no celular");
+  // o primeiro bloco da tela é o "Estudado hoje"; o "Seu dia de estudos" vem logo depois dele
+  const [firstTop, heroTop] = await page.evaluate(() => [document.querySelector("#todayStudied").getBoundingClientRect().top, document.querySelector("#hoje .today-hero").getBoundingClientRect().top]);
+  console.log("topo da tela Hoje no celular (px):", Math.round(firstTop), "| bloco do dia:", Math.round(heroTop));
+  assert(firstTop < 320, "conteúdo deve começar no topo no celular");
+  assert(heroTop < 560, "o bloco do dia continua à vista logo abaixo");
   await page.screenshot({ path: shots + "m-hoje.png" });
   await page.click("#menuToggleBtn");
   await page.waitForTimeout(450);

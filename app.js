@@ -1523,7 +1523,7 @@ function normalizeState(candidate, fallbackProfileId = "") {
         globalSearch: typeof candidate.ui?.globalSearch === "string" ? candidate.ui.globalSearch : "",
         legalMaterialSubjectFilter: typeof candidate.ui?.legalMaterialSubjectFilter === "string" ? candidate.ui.legalMaterialSubjectFilter : "",
         legalMaterialTopicFilter: typeof candidate.ui?.legalMaterialTopicFilter === "string" ? candidate.ui.legalMaterialTopicFilter : "",
-        reportRange: ["day", "week", "month", "year", "total", "custom"].includes(candidate.ui?.reportRange) ? candidate.ui.reportRange : "week",
+        reportRange: ["day", "week", "month", "year", "total", "custom"].includes(candidate.ui?.reportRange) ? candidate.ui.reportRange : "day",
         questionPrecisionRange: ["day", "week", "month", "year"].includes(candidate.ui?.questionPrecisionRange) ? candidate.ui.questionPrecisionRange : "week",
         reportMode: ["timeline", "time"].includes(candidate.ui?.reportMode) ? candidate.ui.reportMode : "timeline",
         reportGroup: ["subjects", "topics"].includes(candidate.ui?.reportGroup) ? candidate.ui.reportGroup : "subjects",
@@ -1600,7 +1600,7 @@ function createEmptyState(profile = {}) {
         globalSearch: "",
         legalMaterialSubjectFilter: "",
         legalMaterialTopicFilter: "",
-        reportRange: "week",
+        reportRange: "day",
         questionPrecisionRange: "week",
         reportMode: "timeline",
         reportGroup: "subjects",
@@ -1750,7 +1750,7 @@ function createSeedState() {
         globalSearch: "",
         legalMaterialSubjectFilter: "",
         legalMaterialTopicFilter: "",
-        reportRange: "week",
+        reportRange: "day",
         questionPrecisionRange: "week",
         reportMode: "timeline",
         reportGroup: "subjects",
@@ -1942,7 +1942,17 @@ function getRangeLabel(range) {
   return { day: "hoje", week: "na semana", month: "no mês", year: "no ano" }[range] || "no período";
 }
 
+/** Relatórios sempre abrem no dia atual (a navegação por datas vale só enquanto você está na tela). */
+function reportResetToToday() {
+  const today = todayISO();
+  state.ui.reportRange = "day";
+  state.ui.reportReferenceDate = today;
+  state.ui.reportCustomStart = today;
+  state.ui.reportCustomEnd = today;
+}
+
 function setView(view, options = {}) {
+  if (view === "relatorios" && state.ui.view !== "relatorios") reportResetToToday();
   state.ui.view = view;
   saveState();
   render();
@@ -7568,8 +7578,15 @@ function renderReports() {
   const accuracy = total ? (correct / total) * 100 : 0;
 
   $("#reportCustomForm")?.classList.toggle("hidden", range !== "custom");
-  if ($("#reportCustomStart")) $("#reportCustomStart").value = state.ui.reportCustomStart || meta.start;
-  if ($("#reportCustomEnd")) $("#reportCustomEnd").value = state.ui.reportCustomEnd || meta.end;
+  // não sobrescreve a data que a pessoa está escolhendo agora
+  if ($("#reportCustomStart") && document.activeElement !== $("#reportCustomStart")) $("#reportCustomStart").value = state.ui.reportCustomStart || meta.start;
+  if ($("#reportCustomEnd") && document.activeElement !== $("#reportCustomEnd")) $("#reportCustomEnd").value = state.ui.reportCustomEnd || meta.end;
+  if ($("#reportJumpDate") && document.activeElement !== $("#reportJumpDate")) {
+    $("#reportJumpDate").value = range === "custom" || range === "total" ? "" : toISODate(getReportReferenceDate());
+    $("#reportJumpDate").max = todayISO();
+  }
+  const reportToday = $("#reportTodayBtn");
+  if (reportToday) reportToday.disabled = range === "day" && toISODate(getReportReferenceDate()) === todayISO();
   if ($("#reportPeriodTitle")) $("#reportPeriodTitle").textContent = meta.title;
   if ($("#reportTotalMinutes")) $("#reportTotalMinutes").textContent = formatMinutes(minutes);
   const reportCaption = activeCompetition ? `${meta.caption} - ${activeCompetition.name}` : meta.caption;
@@ -7691,13 +7708,7 @@ function renderReportTimeline(meta, studyLogs) {
     ${hasData ? "" : `<div class="empty-state report-chart-empty">Você não possui atividades cadastradas nesse período.</div>`}
   `;
 
-  const subjectTotals = state.subjects
-    .map((subject) => {
-      const minutes = studyLogs.filter((log) => getEntrySubjectId(log) === subject.id).reduce((sum, log) => sum + Number(log.minutes || 0), 0);
-      return { ...subject, minutes };
-    })
-    .filter((subject) => subject.minutes > 0)
-    .sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+  const subjectTotals = reportSubjectTotals(studyLogs);
 
   legend.innerHTML = subjectTotals.length
     ? subjectTotals
@@ -7714,13 +7725,23 @@ function renderReportTimeline(meta, studyLogs) {
     : `<div class="empty-state">As cores das matérias aparecerão aqui quando houver tempo registrado.</div>`;
 }
 
+/**
+ * Tempo por matéria. O que não tem matéria válida (matéria excluída ou registro sem matéria) aparece como
+ * "Sem matéria", para a soma das linhas bater com o total do período.
+ */
+function reportSubjectTotals(studyLogs) {
+  const known = new Set(state.subjects.map((subject) => subject.id));
+  const rows = state.subjects.map((subject) => ({
+    ...subject,
+    minutes: studyLogs.filter((log) => getEntrySubjectId(log) === subject.id).reduce((sum, log) => sum + Number(log.minutes || 0), 0),
+  }));
+  const orphanMinutes = studyLogs.filter((log) => !known.has(getEntrySubjectId(log))).reduce((sum, log) => sum + Number(log.minutes || 0), 0);
+  if (orphanMinutes > 0) rows.push({ id: "none", name: "Sem matéria", color: "#64748b", minutes: orphanMinutes });
+  return rows.filter((row) => row.minutes > 0).sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+}
+
 function renderSubjectTimeChart(studyLogs) {
-  const data = state.subjects.map((subject) => {
-    const minutes = studyLogs
-      .filter((log) => getEntrySubjectId(log) === subject.id)
-      .reduce((sum, log) => sum + Number(log.minutes || 0), 0);
-    return { ...subject, minutes };
-  });
+  const data = reportSubjectTotals(studyLogs);
   const max = Math.max(1, ...data.map((item) => item.minutes));
   $("#subjectTimeChart").innerHTML = data.some((item) => item.minutes)
     ? data
@@ -8234,10 +8255,14 @@ function attachEvents() {
 
     const reportTab = event.target.closest("[data-report-range]");
     if (reportTab) {
+      const previous = getReportPeriodMeta();
       state.ui.reportRange = reportTab.dataset.reportRange;
-      if (state.ui.reportRange === "custom" && (!state.ui.reportCustomStart || !state.ui.reportCustomEnd)) {
-        state.ui.reportCustomStart = toISODate(addDays(parseISODate(todayISO()), -6));
-        state.ui.reportCustomEnd = todayISO();
+      if (state.ui.reportRange === "custom") {
+        // começa no período que você estava vendo, para só ajustar as datas
+        state.ui.reportCustomStart = previous.range === "total" ? todayISO() : previous.start;
+        state.ui.reportCustomEnd = previous.range === "total" ? todayISO() : previous.end;
+        if (state.ui.reportCustomEnd > todayISO() && previous.range !== "custom") state.ui.reportCustomEnd = todayISO();
+        if (state.ui.reportCustomStart > state.ui.reportCustomEnd) state.ui.reportCustomStart = state.ui.reportCustomEnd;
       }
       saveState();
       renderReports();
@@ -8384,17 +8409,49 @@ function attachEvents() {
     renderReports();
   });
 
-  $("#reportCustomForm").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const start = $("#reportCustomStart").value || todayISO();
+  const applyCustomRange = (announce) => {
+    const start = $("#reportCustomStart").value || $("#reportCustomEnd").value || todayISO();
     const end = $("#reportCustomEnd").value || start;
     state.ui.reportRange = "custom";
     state.ui.reportCustomStart = sameOrBefore(start, end) ? start : end;
     state.ui.reportCustomEnd = sameOrBefore(start, end) ? end : start;
     state.ui.reportReferenceDate = state.ui.reportCustomEnd;
     saveState();
+    // a escolha foi concluída: mostra as duas datas já na ordem certa (se vieram invertidas, o app troca)
+    $("#reportCustomStart").value = state.ui.reportCustomStart;
+    $("#reportCustomEnd").value = state.ui.reportCustomEnd;
     renderReports();
-    showToast("Período personalizado aplicado.");
+    if (announce) showToast("Período personalizado aplicado.");
+  };
+  $("#reportCustomForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    applyCustomRange(true);
+  });
+  // vale assim que a data é escolhida (sem precisar clicar em Aplicar)
+  ["#reportCustomStart", "#reportCustomEnd"].forEach((selector) => $(selector).addEventListener("change", () => applyCustomRange(false)));
+  $$("[data-report-preset]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const days = Number(button.dataset.reportPreset) || 7;
+      state.ui.reportRange = "custom";
+      state.ui.reportCustomEnd = todayISO();
+      state.ui.reportCustomStart = toISODate(addDays(parseISODate(todayISO()), -(days - 1)));
+      state.ui.reportReferenceDate = state.ui.reportCustomEnd;
+      saveState();
+      renderReports();
+    })
+  );
+  $("#reportJumpDate").addEventListener("change", (event) => {
+    const value = event.target.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+    state.ui.reportReferenceDate = value;
+    if (state.ui.reportRange === "total" || state.ui.reportRange === "custom") state.ui.reportRange = "day";
+    saveState();
+    renderReports();
+  });
+  $("#reportTodayBtn").addEventListener("click", () => {
+    reportResetToToday();
+    saveState();
+    renderReports();
   });
 
   $("#legalMaterialFilterForm").addEventListener("submit", (event) => {
@@ -9843,6 +9900,7 @@ function importData(event) {
   event.target.value = "";
 }
 
+if (state.ui.view === "relatorios") reportResetToToday();
 attachEvents();
 bindCycleEvents();
 bindEstruturaEvents();

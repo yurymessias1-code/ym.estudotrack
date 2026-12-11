@@ -468,10 +468,50 @@ function todayCard({ title, done, total, body, actions = "", muted = false, wide
     </article>`;
 }
 
+/** Quanto você estudou hoje, no topo da tela: tempo, onde foi, meta do plano e focos ainda sem matéria. */
+function renderTodayStudied(data) {
+  const box = $("#todayStudied");
+  if (!box) return;
+  const logs = state.studyLogs.filter((log) => log.date === data.today);
+  const minutes = logs.reduce((sum, log) => sum + (Number(log.minutes) || 0), 0);
+  $("#todayStudiedTime").textContent = formatMinutes(minutes);
+  $("#todayStudiedSessions").textContent = logs.length ? cyclePlural(logs.length, "registro de estudo", "registros de estudo") : "Nenhum estudo registrado ainda";
+
+  const target = (data.week?.rows || []).reduce((sum, row) => sum + (Number(row.todayTarget) || 0), 0);
+  const goal = $("#todayStudiedGoal");
+  goal.classList.toggle("hidden", !target);
+  if (target) {
+    const pct = Math.min(100, Math.round((minutes / target) * 100));
+    $("#todayStudiedBar").style.setProperty("--progress", `${pct}%`);
+    $("#todayStudiedGoalText").textContent = `${pct}% da meta de hoje do plano semanal (${formatMinutes(target)})`;
+  }
+
+  const bySubject = new Map();
+  logs.forEach((log) => {
+    const subject = getSubject(getEntrySubjectId(log));
+    const key = subject?.id || "none";
+    const entry = bySubject.get(key) || { name: subject?.name || "Sem matéria", color: subject?.color || "#64748b", minutes: 0 };
+    entry.minutes += Number(log.minutes) || 0;
+    bySubject.set(key, entry);
+  });
+  $("#todayStudiedSubjects").innerHTML = [...bySubject.values()]
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, 4)
+    .map((entry) => `<span class="today-studied-chip"><i style="--dot:${escapeHTML(entry.color)}" aria-hidden="true"></i>${escapeHTML(entry.name)} <strong>${formatMinutes(entry.minutes)}</strong></span>`)
+    .join("");
+
+  // Focos terminados que ainda esperam a matéria ("Decidir depois") não entram no total acima.
+  const pendingMinutes = typeof sessionPendingRead === "function" ? sessionPendingRead().filter((item) => item.date === data.today).reduce((sum, item) => sum + (Number(item.minutes) || 0), 0) : 0;
+  const pending = $("#todayStudiedPending");
+  pending.classList.toggle("hidden", !pendingMinutes);
+  pending.textContent = pendingMinutes ? `+ ${formatMinutes(pendingMinutes)} de foco aguardando a matéria (ainda não contam acima).` : "";
+}
+
 function renderToday(data) {
   const now = new Date();
   const dateText = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   $("#todayDate").textContent = dateText.charAt(0).toUpperCase() + dateText.slice(1);
+  renderTodayStudied(data);
 
   const subtitle = [];
   const streak = typeof reportStreak === "function" ? reportStreak(state.studyLogs, data.today) : null;
